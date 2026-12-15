@@ -145,3 +145,74 @@ test('real data: a fixture from fixtures.csv', { skip: !fs.existsSync(path.join(
   console.log(`  Eyupspor–Galatasaray: Elo bucket ${c.elo.bucketLabel} n=${c.elo.all.n}, similar all n=${c.similar.all.n}, ` +
     `AH ${c.ah.line} same-line n=${c.ah.all.n}, corners league season n=${c.corners.leagueSeason.n}`);
 });
+
+// ---------- similar-odds methods & HT/FT ----------
+const HEAD2 = HEAD + ',HTR';
+const r = (date, div, h, a, fth, fta, oddH, htr) => `${div},${date},${h},${a},${fth},${fta},,,,,,,${oddH},4,6,,,,,,,,,,,${htr}`;
+const SIM_ROWS = [
+  r('2024-08-10', 'T1', 'A', 'B', 2, 0, 1.50, 'H'),   // 1/1
+  r('2024-09-10', 'T1', 'C', 'D', 1, 1, 1.52, 'H'),   // 1/0
+  r('2025-08-10', 'T1', 'A', 'C', 2, 1, 1.50, 'D'),   // 0/1
+  r('2025-09-10', 'T1', 'B', 'D', 0, 1, 1.55, ''),    // no HT result -> skipped in HT/FT
+  r('2025-10-10', 'E0', 'X', 'Y', 3, 0, 1.48, 'H'),   // other league, distance 0.02
+  r('2025-10-11', 'E0', 'Y', 'Z', 0, 0, 1.52, 'D'),   // other league, distance 0.02, newer than the 1.48
+  r('2025-10-12', 'E0', 'Z', 'X', 1, 2, 1.70, 'A'),   // 2/2, far away
+  r('2025-11-01', 'T1', 'A', 'D', 5, 0, 1.50, 'H'),   // fixture day: must never be used
+];
+const six = A.createIndex(B.parseCSV([HEAD2, ...SIM_ROWS].join('\n')));
+const SFX = { div: 'T1', date: '2025-11-01', home: 'A', away: 'D', odds: { b365: { H: 1.5, D: 4, A: 6 } }, elo: {} };
+const simOf = (method) => A.summary(six, SFX, 7, method).similar;
+
+test('HT/FT: nine combinations in the fixed order, skipped matches counted, top 3', () => {
+  const h = A.htft(six.ms.slice(0, 7));
+  assert.deepEqual(h.rows.map((x) => x.label), ['1/1', '0/1', '2/1', '1/0', '0/0', '2/0', '1/2', '0/2', '2/2']);
+  assert.equal(h.n, 6); assert.equal(h.skipped, 1);
+  const k = Object.fromEntries(h.rows.map((x) => [x.label, x.k]));
+  assert.deepEqual(k, { '1/1': 2, '0/1': 1, '2/1': 0, '1/0': 1, '0/0': 1, '2/0': 0, '1/2': 0, '0/2': 0, '2/2': 1 });
+  assert.deepEqual(h.top, ['HH', 'DH', 'HD']);   // 2, then ties broken by the fixed order
+});
+
+test('similar odds: fixed bands and exact', () => {
+  const ex = simOf('exact');
+  assert.equal(ex.all.n, 2); assert.equal(ex.season.n, 1); assert.equal(ex.last3.n, 2);   // 1.50 twice, fixture day excluded
+  assert.equal(ex.lo, 1.5); assert.equal(ex.hi, 1.5);
+  const a2 = simOf('abs02');
+  assert.equal(a2.all.n, 5);                       // 1.48..1.52 (float-safe)
+  close(a2.lo, 1.48); close(a2.hi, 1.52);
+  assert.equal(simOf('abs05').all.n, 6);           // + 1.55
+  const p = simOf('pct10');
+  assert.equal(p.all.n, 6); close(p.lo, 1.35); close(p.hi, 1.65);
+  assert.equal(simOf('pct10').season.htft.skipped, 1);
+});
+
+test('similar odds: nearest N, ties -> newer date, fewer than N', () => {
+  const near = simOf('near100');
+  assert.equal(near.method, 'near100'); assert.equal(near.target, 100);
+  assert.equal(near.all.n, 7);                    // fewer than 100 available: all 7 earlier matches
+  assert.equal(near.all.min, 1.48); assert.equal(near.all.max, 1.7);
+  // shrink N to test the cut-off and tie rule without 100 rows
+  const save = A.SIM_METHODS.near100.nearest;
+  A.SIM_METHODS.near100.nearest = 3;
+  try {
+    const s3 = simOf('near100');
+    // distance 0: the two 1.50; distance 0.02: 1.52 (T1 2024-09), 1.48 (E0 2025-10-10), 1.52 (E0 2025-10-11) -> newest wins
+    assert.deepEqual(s3.all.n, 3);
+    assert.equal(A.htft([]).n, 0);
+    const picked = s3.all;
+    assert.equal(picked.min, 1.5); assert.equal(picked.max, 1.52);
+    assert.equal(picked.H, 2); assert.equal(picked.D, 1);
+    // the tie went to the 0-0 of 2025-10-11 (HT 0 / FT 0), not the older 1-1 of 2024-09-10 (HT 1 / FT 0)
+    const k = Object.fromEntries(picked.htft.rows.map((x) => [x.label, x.k]));
+    assert.equal(k['0/0'], 1); assert.equal(k['1/0'], 0);
+  } finally { A.SIM_METHODS.near100.nearest = save; }
+});
+
+test('summary default method is nearest 100 and never reads the fixture-day match', () => {
+  const s = A.summary(six, SFX, 7);
+  assert.equal(s.similar.method, 'near100');
+  const all = A.summary(six, SFX, six.ms.length, 'exact');   // even with a wider cut-off index the card uses cutoff()
+  assert.equal(all.similar.all.n, 3);                          // sanity: k controls the history
+  const c = A.card(six, SFX, { simMethod: 'exact' });
+  assert.equal(c.historyN, 7);
+  assert.equal(c.summary.similar.all.n, 2);
+});

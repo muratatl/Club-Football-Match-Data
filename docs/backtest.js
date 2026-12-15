@@ -28,6 +28,7 @@
         b365: { H: num(g('B365H')), D: num(g('B365D')), A: num(g('B365A')), O: num(g('B365O')), U: num(g('B365U')) },
         max: { H: num(g('MaxH')), D: num(g('MaxD')), A: num(g('MaxA')), O: num(g('MaxO')), U: num(g('MaxU')) },
         hc: num(g('HC')), ac: num(g('AC')), ahh: num(g('AHh')),
+        htr: /^[HDA]$/.test(g('HTR')) ? g('HTR') : null,   // half-time result (post-match: never used for decisions)
       });
     }
     return out;

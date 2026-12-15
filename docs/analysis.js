@@ -316,7 +316,71 @@
     c.enough = enough(c.n);
     return c;
   }
-  function summary(ix, fx, k) {
+  /* How "similar home odd" is matched (summary only):
+     exact / abs02 / abs05: |odd − x| ≤ 0, 0.02, 0.05;  pct10: within ±10 % of x;
+     near100: the 100 matches with the smallest |odd − x| in that group, ties -> newer date first. */
+  const SIM_METHODS = {
+    exact: { label: 'Birebir (±0.00)', abs: 0 },
+    abs02: { label: '±0.02', abs: 0.02 },
+    abs05: { label: '±0.05', abs: 0.05 },
+    pct10: { label: '±%10 (mevcut)', pct: ODDS_BAND },
+    near100: { label: 'En yakın 100 maç', nearest: 100 },
+  };
+  const DEFAULT_SIM = 'near100';
+  const oddDist = (a, b) => Math.round(Math.abs(a - b) * 1e6) / 1e6;   // odds have 2 decimals; avoid float noise
+
+  // half-time / full-time distribution; matches without a half-time result are skipped and counted
+  const HTFT_ORDER = ['HH', 'DH', 'AH', 'HD', 'DD', 'AD', 'HA', 'DA', 'AA'];   // 1/1, 0/1, 2/1, 1/0, 0/0, 2/0, 1/2, 0/2, 2/2
+  const SIGN = { H: '1', D: '0', A: '2' };
+  function htft(list) {
+    const c = Object.fromEntries(HTFT_ORDER.map((x) => [x, 0]));
+    let n = 0, skipped = 0;
+    for (const m of list) { if (!m.htr) { skipped++; continue; } n++; c[m.htr + resultOf(m)]++; }
+    const rows = HTFT_ORDER.map((key, i) => ({ key, ht: SIGN[key[0]], ft: SIGN[key[1]], label: SIGN[key[0]] + '/' + SIGN[key[1]], k: c[key], order: i }));
+    const top = rows.filter((r) => r.k > 0).sort((a, b) => b.k - a.k || a.order - b.order).slice(0, 3).map((r) => r.key);
+    return { n, skipped, rows, top, enough: enough(n) };
+  }
+
+  function group(list, odd, extra) {
+    const g = Object.assign(counts(list), extra || {});
+    const xs = list.map(odd);
+    g.min = xs.length ? Math.min(...xs) : null; g.max = xs.length ? Math.max(...xs) : null;
+    g.htft = htft(list);
+    return g;
+  }
+  function similarSets(ix, k, div, season, src, x, method) {
+    const key = SIM_METHODS[method] ? method : DEFAULT_SIM, M = SIM_METHODS[key];
+    const odd = (m) => m[src].H;
+    const inSeason = (m) => m.div === div && m.season === season;
+    const inLast3 = (m) => m.div === div && m.season >= season - 2 && m.season <= season;
+    const res = { method: key, label: M.label, x, lo: null, hi: null };
+    let pick;
+    if (M.nearest) {
+      res.target = M.nearest;
+      pick = (test) => {
+        const cand = [];
+        for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (ok(odd(m)) && test(m)) cand.push(i); }
+        if (cand.length <= M.nearest) return cand.map((i) => ix.ms[i]);
+        const ds = Float64Array.from(cand, (i) => oddDist(odd(ix.ms[i]), x)).sort();
+        const cut = ds[M.nearest - 1];
+        const below = [], tie = [];
+        for (const i of cand) { const d = oddDist(odd(ix.ms[i]), x); if (d < cut) below.push(i); else if (d === cut) tie.push(i); }
+        // ties at the cut-off distance: newest first (ix.ms is sorted by date, so higher index = newer or same day)
+        tie.sort((a, b) => b - a);
+        return below.concat(tie.slice(0, M.nearest - below.length)).map((i) => ix.ms[i]);
+      };
+    } else {
+      if (M.pct) { res.lo = x * (1 - M.pct); res.hi = x * (1 + M.pct); } else { res.lo = Math.max(1, x - M.abs); res.hi = x + M.abs; }
+      const inBand = M.pct ? (m) => odd(m) >= res.lo - 1e-9 && odd(m) <= res.hi + 1e-9 : (m) => oddDist(odd(m), x) <= M.abs;
+      pick = (test) => { const out = []; for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (ok(odd(m)) && inBand(m) && test(m)) out.push(m); } return out; };
+    }
+    res.season = group(pick(inSeason), odd);
+    res.last3 = group(pick(inLast3), odd, { from: B.seasonLabel(season - 2), to: B.seasonLabel(season) });
+    res.all = group(pick(() => true), odd);
+    return res;
+  }
+
+  function summary(ix, fx, k, method) {
     const src = fx.odds && fx.odds.b365 && OUT.every((o) => ok(fx.odds.b365[o])) ? 'b365'
       : fx.odds && fx.odds.max && OUT.every((o) => ok(fx.odds.max[o])) ? 'max' : null;
     const out = { home: fx.home, away: fx.away, div: fx.div, season: B.seasonOf(fx.date) };
@@ -330,16 +394,8 @@
       out.odds = { H: o.H, D: o.D, A: o.A, source: src === 'b365' ? 'Bet365' : 'en yüksek oran' };
       out.chance = nm.p;
       out.fav = OUT.reduce((a, b) => (nm.p[b] > nm.p[a] ? b : a), 'H');
-      // past matches with a similar HOME odd (±10 %), using the same odds source
-      const lo = o.H * (1 - ODDS_BAND), hi = o.H * (1 + ODDS_BAND);
-      const inBand = (m) => ok(m[src].H) && m[src].H >= lo && m[src].H <= hi;
-      const season = [], last3 = [], all = [];
-      for (let i = 0; i < k; i++) {
-        const m = ix.ms[i]; if (!inBand(m)) continue;
-        all.push(m);
-        if (m.div === fx.div && m.season >= out.season - 2) { last3.push(m); if (m.season === out.season) season.push(m); }
-      }
-      out.similar = { lo, hi, season: counts(season), last3: Object.assign(counts(last3), { from: B.seasonLabel(out.season - 2), to: B.seasonLabel(out.season) }), all: counts(all) };
+      // past matches with a similar HOME odd, chosen by `method`, using the same odds source
+      out.similar = similarSets(ix, k, fx.div, out.season, src, o.H, method);
       // flat 1-unit stake on the bookmaker's most likely outcome, in past matches whose odd for that outcome was within ±10 %
       const f = out.fav, flo = o[f] * (1 - ODDS_BAND), fhi = o[f] * (1 + ODDS_BAND);
       let n = 0, profit = 0;
@@ -386,12 +442,12 @@
       doubleChance: doubleChance(m1x2, similar), ou: ouSection(ix, fx, k), ah: ahSection(ix, fx, k),
       home, away, strategies: strategySection(fx, home, away),
       corners: cornerSection(ix, fx, k, c.line, c.over, c.under),
-      summary: summary(ix, fx, k),
+      summary: summary(ix, fx, k, opts.simMethod),
       goalLines: (opts.goalLines || []).filter((g) => isNum(g.line)).map((g) => goalLine(ix, fx, k, g.line, g.over, g.under)),
     };
   }
 
-  const api = { createIndex, card, summary, normalize, bucketOf, bucketLabel, ahResult, MIN_N, ODDS_BAND, ELO_BAND, GAP_BAND };
+  const api = { createIndex, card, summary, htft, SIM_METHODS, DEFAULT_SIM, HTFT_ORDER, normalize, bucketOf, bucketLabel, ahResult, MIN_N, ODDS_BAND, ELO_BAND, GAP_BAND };
   if (isNode) module.exports = api;
   else root.Analysis = api;
 })(typeof self !== 'undefined' ? self : this);
