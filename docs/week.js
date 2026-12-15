@@ -11,11 +11,40 @@
   const isNum = (x) => typeof x === 'number' && isFinite(x);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const P = (p) => (isNum(p) ? '%' + (p * 100).toFixed(1).replace('.', ',') : '—');
-  const PP = (d) => (isNum(d) ? (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d * 100).toFixed(1).replace('.', ',') + ' puan' : '—');
+  const PP = (d) => (isNum(d) ? `%${Math.abs(d * 100).toFixed(1).replace('.', ',')} ${d >= 0 ? 'daha yüksek' : 'daha düşük'}` : '—');
   const O = (x) => (isNum(x) ? x.toFixed(2) : '—');
   const R = (x) => (isNum(x) ? `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : ''}">${x < 0 ? '−' : x > 0 ? '+' : ''}${Math.abs(x * 100).toFixed(1).replace('.', ',')}%</span>` : '—');
   const N = (n) => (n || 0).toLocaleString('tr-TR');
   const ins = (n, min) => (n < (min || A.MIN_N) ? ` <span class="ins">yetersiz veri (n=${N(n)})</span>` : ` <span class="n">n=${N(n)}</span>`);
+  // ---- Turkish suffixes (apostrophe + vowel harmony) ----
+  const UNITS = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
+  const TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
+  function spoken(n) {           // the last spoken word of an integer decides the suffix
+    n = Math.abs(Math.round(n));
+    if (n === 0) return 'sıfır';
+    if (n % 10) return UNITS[n % 10];
+    if (n % 100) return TENS[(n % 100) / 10];
+    if (n % 1000) return 'yüz';
+    if (n % 1e6) return 'bin';
+    return 'milyon';
+  }
+  const HIGH = { a: 'ı', ı: 'ı', o: 'u', u: 'u', e: 'i', i: 'i', ö: 'ü', ü: 'ü' };
+  const LOW = { a: 'a', ı: 'a', o: 'a', u: 'a', e: 'e', i: 'e', ö: 'e', ü: 'e' };
+  function harmony(word) {
+    const w = word.toLocaleLowerCase('tr').replace(/[^a-zçğıöşüâîû0-9]/g, '');
+    const last = w.slice(-1);
+    if (/[0-9]/.test(last)) return harmony(spoken(+last));
+    const vs = w.match(/[aeıioöuü]/g) || ['e'];
+    return { v: vs[vs.length - 1], vowelEnd: /[aeıioöuü]/.test(last), hard: /[fstkçşhp]/.test(last) };
+  }
+  const poss = (n) => { const h = harmony(spoken(n)), x = HIGH[h.v]; return `${N(n)}'${h.vowelEnd ? 's' : ''}${x}`; };          // 12'si, 1'i
+  const possAcc = (n) => { const h = harmony(spoken(n)), x = HIGH[h.v]; return `${N(n)}'${h.vowelEnd ? 's' : ''}${x}n${x}`; }; // 12'sini, 1'ini
+  const possLoc = (n) => { const h = harmony(spoken(n)), x = HIGH[h.v]; return `${N(n)}'${h.vowelEnd ? 's' : ''}${x}nd${LOW[h.v]}`; }; // 82'sinde
+  const gen = (name) => { const h = harmony(name), x = HIGH[h.v]; return `${name}'${h.vowelEnd ? 'n' : ''}${x}n`; };       // Galatasaray'ın
+  const loc = (name) => { const h = harmony(name); return `${name}'${h.hard ? 't' : 'd'}${LOW[h.v]}`; };                    // Süper Lig'de
+  const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const trDate = (d) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : '—');
+  const pct = (p) => `%${Math.round(p * 100)}`;
   const lg = (d) => `${esc(d)}${LEAGUES[d] ? ' · ' + esc(LEAGUES[d]) : ''}`;
   const num = (v) => { if (v === '' || v == null) return null; const x = +String(v).replace(',', '.'); return isFinite(x) ? x : null; };
 
@@ -154,47 +183,104 @@
 
   function renderCard(c, st) {
     const fx = c.fixture;
-    const head = `
-      <div class="mhead">
-        <div class="mleague">${lg(fx.div)} · ${esc(fx.date)} ${esc(fx.time || '')}${fx.manual ? ' · <span class="tag">elle girildi</span>' : ''}</div>
-        <div class="mteams">${esc(fx.home)} <span>–</span> ${esc(fx.away)}</div>
-        <div class="mmeta">Elo: ${isNum(fx.elo && fx.elo.home) ? fx.elo.home.toFixed(0) : '—'} – ${isNum(fx.elo && fx.elo.away) ? fx.elo.away.toFixed(0) : '—'}
-          ${c.elo.available ? `(fark ${c.elo.diff >= 0 ? '+' : '−'}${Math.abs(c.elo.diff).toFixed(0)})` : ''}
-          · Form (son 5): ${c.home.available ? c.home.form5 : '—'} – ${c.away.available ? c.away.form5 : '—'}</div>
-        ${c.eloComputed ? `<div class="tiny">Elo, ${esc(fx.elo.date)} snapshot'ından alındı. 2026-09-01 sonrası Elo değerleri maç sonuçlarından hesaplanmıştır, ClubElo'dan alınmamıştır.</div>` : ''}
-        <div class="tiny">Geçmiş veriler ${esc(c.historyUntil || '—')} tarihine kadar (${N(c.historyN)} maç), bu maçtan önceki maçlarla sınırlı.</div>
+    const head = `<div class="mhead">
+        <div class="mleague">${lg(fx.div)} · ${esc(trDate(fx.date))} ${esc(fx.time || '')}${fx.manual ? ' · <span class="tag">elle girildi</span>' : ''}</div>
       </div>`;
+    const has1x2 = !!(c.m1x2.b365 || c.m1x2.max);
+    const hasOU = !!(c.ou.market.b365 || c.ou.market.max);
     return `<div class="mcard">${head}
-      ${sec('1X2 · oranlar ve marjsız olasılık', s1x2(c), true)}
-      ${sec('Elo farkına göre geçmiş sonuç dağılımı', sElo(c))}
-      ${sec('Piyasa olasılığı ile Elo sıklığı arasındaki fark', sGap(c))}
-      ${sec('Benzer maçlar', sSim(c))}
-      ${sec('Alt/Üst 2.5', sOU(c))}
-      ${sec('Diğer gol çizgileri (oran elle)', sGoalLines(c, st))}
-      ${sec('Çifte şans · yaklaşık', sDC(c))}
-      ${sec('Asya handikapı', sAH(c))}
+      ${renderSummary(c)}
+      <div class="dethead">Ayrıntılar (dokunarak açın)</div>
+      ${has1x2 ? sec('1X2 oranları ve oranlara göre şans', s1x2(c)) : ''}
+      ${sec('Güç puanı (Elo) farkına göre geçmiş sonuçlar', sElo(c))}
+      ${has1x2 ? sec('Bahisçi ile güç puanı geçmişinin karşılaştırması', sGap(c)) : ''}
+      ${has1x2 ? sec('Benzer maçlar (ev ve deplasman oranı)', sSim(c)) : ''}
+      ${sec('Alt/Üst 2.5', sOU(c, hasOU))}
+      ${sec('Diğer gol çizgileri (oranı siz girin)', sGoalLines(c, st))}
+      ${c.doubleChance.available ? sec('Çifte şans · yaklaşık', sDC(c)) : ''}
+      ${c.ah.available ? sec('Asya handikapı', sAH(c)) : ''}
       ${sec('Korner', sCorners(c, st))}
       ${sec('Takım geçmişi', sTeams(c))}
       ${sec('Hazır stratejiler bu maçta ne yapardı?', sStrat(c))}
+      <div class="tiny">Ayrıntılı veriler ${esc(trDate(c.historyUntil))} tarihine kadar oynanmış ${N(c.historyN)} maçtan, yalnızca bu maçtan önceki maçlarla hesaplandı.</div>
       <div class="cardnote">${NOTE}</div>
     </div>`;
   }
 
+  // ---------- plain-language summary ----------
+  function outcomeSentence(x) {
+    if (!x.n) return null;
+    const parts = [
+      x.H ? `${possAcc(x.H)} ev sahibi kazandı` : 'ev sahibi hiç kazanmadı',
+      x.D ? `${poss(x.D)} berabere bitti` : 'hiç beraberlik olmadı',
+      x.A ? `${possAcc(x.A)} deplasman takımı kazandı` : 'deplasman takımı hiç kazanmadı',
+    ];
+    return `${N(x.n)} maçın ${parts[0]}, ${parts[1]}, ${parts[2]}.`;
+  }
+  const weak = (x) => (x.n < A.MIN_N ? ' <span class="ins">(az maç var, güvenilir sayılmaz)</span>' : '');
+  const teamOf = (s, o) => (o === 'H' ? s.home : s.away);
+
+  function renderSummary(c) {
+    const s = c.summary, fx = c.fixture, L = LEAGUES[s.div] || s.div;
+    const lines = [];
+    const oddsTxt = s.odds ? ` <span class="sep">|</span> Oranlar: ${O(s.odds.H)} - ${O(s.odds.D)} - ${O(s.odds.A)}${s.odds.source !== 'Bet365' ? ` <span class="tiny">(${esc(s.odds.source)})</span>` : ''}` : '';
+    lines.push(`<div class="s1">${esc(fx.home)} - ${esc(fx.away)}${oddsTxt}</div>`);
+    if (!s.odds) lines.push(`<p class="muted">${esc(s.reason)}</p>`);
+    else {
+      const f = s.fav, p = pct(s.chance[f]);
+      lines.push(`<p>${f === 'D' ? `Bahisçilerin oranlarına göre maçın berabere bitme şansı yaklaşık <b>${p}</b>, en olası sonuç bu.`
+        : `Bahisçilerin oranlarına göre ${esc(gen(teamOf(s, f)))} kazanma şansı yaklaşık <b>${p}</b>.`}</p>`);
+      const sim = s.similar;
+      const line = (label, x) => `<li><b>${label}:</b> ${x.n ? outcomeSentence(x) : 'Bu oran aralığında maç yok.'}${x.n ? weak(x) : ''}</li>`;
+      lines.push(`<p>Ev sahibine bu maçtakine yakın oran (${O(sim.lo)} ile ${O(sim.hi)} arası) verilen geçmiş maçlarda ne oldu?</p>
+        <ul class="sum">
+          ${line(`Bu sezon ${esc(loc(L))}`, sim.season)}
+          ${line(`Son 3 sezon (${sim.last3.from} – ${sim.last3.to}) ${esc(loc(L))}`, sim.last3)}
+          ${line(`Tüm liglerde (${esc(L)} dahil, 2000'den bu yana)`, sim.all)}
+        </ul>
+        <div class="tiny">${esc(L)} ${s.seasonInfo.label} sezonunda bu maça kadar toplam ${N(s.seasonInfo.n)} maç oynandı${s.seasonInfo.lastDate ? ` (son maç: ${esc(trDate(s.seasonInfo.lastDate))})` : ''}.</div>`);
+    }
+    if (s.elo && !s.elo.reason) {
+      const e = s.elo, lo = Math.round(e.lo), hi = Math.round(e.hi);
+      const range = lo >= 0 ? `ev sahibi lehine ${N(lo)} ile ${N(hi)} puan arasında`
+        : hi <= 0 ? `deplasman takımı lehine ${N(-hi)} ile ${N(-lo)} puan arasında`
+          : `ev sahibi lehine en fazla ${N(hi)}, deplasman takımı lehine en fazla ${N(-lo)} puan olacak kadar yakın`;
+      lines.push(`<p>${esc(gen(s.home))} güç puanı ${Math.round(e.home)}, ${esc(gen(s.away))}ki ${Math.round(e.away)}.
+        Geçmişte güç farkı ${range} olan maçlarda (tüm ligler): ${e.n ? outcomeSentence(e) + ` Yani ev sahibi bu maçların yaklaşık %${possAcc(Math.round(e.H / e.n * 100))} kazandı.` : 'bu aralıkta maç yok.'}${e.n ? weak(e) : ''}</p>
+        ${c.eloComputed ? `<div class="tiny">Güç puanı (Elo) ${esc(trDate(e.snapshot))} tarihli değerdir. 1 Eylül 2026 sonrası güç puanları maç sonuçlarından bu projede hesaplanmıştır, ClubElo'dan alınmamıştır.</div>` : ''}`);
+    } else if (s.elo) lines.push(`<p class="muted">${esc(s.elo.reason)}</p>`);
+    if (s.profit) {
+      const pr = s.profit, who = pr.outcome === 'H' ? 'ev sahibi' : pr.outcome === 'A' ? 'deplasman takımı' : 'beraberlik';
+      const amt = Math.round(Math.abs(pr.per100));
+      const res = !isNum(pr.per100) ? 'hesaplanamadı (bu oran aralığında geçmiş maç yok)'
+        : amt === 0 ? 'yaklaşık başa baş kalınırdı (1 liradan az fark)'
+          : `toplam yaklaşık <b>${N(amt)} lira ${pr.per100 < 0 ? 'kaybedilirdi' : 'kazanılırdı'}</b>`;
+      const whoOdd = pr.outcome === 'H' ? 'ev sahibi oranı' : pr.outcome === 'A' ? 'deplasman oranı' : 'beraberlik oranı';
+      lines.push(`<p>Bu orandaki 100 maça (${whoOdd} ${O(pr.lo)} ile ${O(pr.hi)} arası, tüm ligler) ${who} için birer lira bahis yapılsaydı ${res}.
+        ${isNum(pr.per100) ? `Hesap geçmişteki ${N(pr.n)} maçın sonucuna dayanıyor.` : ''}${pr.n ? weak(pr) : ''} <i>Geçmiş, gelecek için garanti değildir.</i></p>`);
+    }
+    if (s.ou) {
+      const o = s.ou;
+      lines.push(`<p>Alt/Üst 2,5 (oranlar Üst ${O(o.O)}, Alt ${O(o.U)}): bahisçilerin oranlarına göre maçta 3 veya daha fazla gol olma şansı yaklaşık <b>${pct(o.pOver)}</b>.
+        ${o.season.n ? `Bu sezon ${esc(loc(L))} ${N(o.season.n)} maçın ${possLoc(o.season.over)} 3 veya daha fazla gol oldu.${weak(o.season)}` : ''}</p>`);
+    }
+    return `<div class="summary">${lines.join('')}</div>`;
+  }
+
   function s1x2(c) {
-    const row = (name, m) => (m ? `<tr><td>${name}</td><td>${O(m.odds.H)} / ${O(m.odds.D)} / ${O(m.odds.A)}</td><td>${P(m.margin)}</td><td>${P(m.p.H)} / ${P(m.p.D)} / ${P(m.p.A)}</td></tr>`
-      : `<tr><td>${name}</td><td colspan="3" class="muted">oran yok</td></tr>`);
-    return `<table class="t"><thead><tr><th></th><th>1 / X / 2</th><th>Marj</th><th>Marjsız olasılık 1 / X / 2</th></tr></thead>
-      <tbody>${row('Bet365', c.m1x2.b365)}${row('Maksimum', c.m1x2.max)}</tbody></table>
-      <div class="tiny">Marjsız olasılık: her oranın tersi, toplamları 1 olacak şekilde ölçeklendi (oransal yöntem).</div>`;
+    const row = (name, m) => (m ? `<tr><td>${name}</td><td>${O(m.odds.H)} / ${O(m.odds.D)} / ${O(m.odds.A)}</td><td>${P(m.margin)}</td><td>${P(m.p.H)} / ${P(m.p.D)} / ${P(m.p.A)}</td></tr>` : '');
+    return `<table class="t"><thead><tr><th></th><th>1 / X / 2</th><th>Bahisçi payı</th><th>Oranlara göre şans 1 / X / 2</th></tr></thead>
+      <tbody>${row('Bet365', c.m1x2.b365)}${row('En yüksek', c.m1x2.max)}</tbody></table>
+      <div class="tiny">Oranlara göre şans: bahisçinin oranlara eklediği pay ayıklanarak hesaplandı; üç sonucun toplamı %100 eder.</div>`;
   }
 
   function sElo(c) {
     const e = c.elo; if (!e.available) return reason(e.reason);
     const row = (name, d) => `<tr><td>${name}</td><td>${P(d.H)}</td><td>${P(d.D)}</td><td>${P(d.A)}</td><td>${ins(d.n)}</td></tr>`;
-    return `<div>Elo farkı (ev − deplasman): <b>${e.diff >= 0 ? '+' : '−'}${Math.abs(e.diff).toFixed(0)}</b> → aralık <b>${esc(e.bucketLabel)}</b></div>
+    return `<div>Güç puanı (Elo) farkı, ev sahibi eksi deplasman: <b>${e.diff >= 0 ? '+' : '−'}${Math.abs(e.diff).toFixed(0)}</b> → aralık <b>${esc(e.bucketLabel)}</b></div>
       <table class="t"><thead><tr><th></th><th>1</th><th>X</th><th>2</th><th></th></tr></thead>
       <tbody>${row('Aynı lig', e.league)}${row('Tüm ligler', e.all)}</tbody></table>
-      <div class="tiny">Bu maçtan önceki tüm maçlarda, maç öncesi Elo farkı aynı ${A.BUCKET || 50} puanlık aralıkta olanların gerçek sonuç sıklığı. Formül değil, sayım.</div>`;
+      <div class="tiny">Bu maçtan önceki maçlardan, maç öncesi güç puanı farkı aynı 50'lik aralıkta olanların gerçek sonuçları sayıldı.</div>`;
   }
 
   function sGap(c) {
@@ -203,12 +289,12 @@
     const rows = ['H', 'D', 'A'].map((o) => {
       const x = g.outcomes[o];
       const hist = x.enough
-        ? `Geçmişte benzer fark (±${(g.band * 100).toFixed(1).replace('.', ',')} puan) olan ${N(x.n)} maçta piyasa ortalama ${P(x.impliedAvg)} verdi, sonuç ${P(x.actual)} oranında gerçekleşti (${PP(x.diffVsImplied)}); Bet365 oranıyla sabit tutar ROI ${R(x.roi)}.`
+        ? `Geçmişte benzer bir ayrışma (±%${(g.band * 100).toFixed(1).replace('.', ',')}) görülen ${N(x.n)} maçta bahisçi ortalama ${P(x.impliedAvg)} şans verdi, bu sonuç ${P(x.actual)} oranında gerçekleşti; Bet365 oranıyla her maça aynı tutar yatırılsaydı getiri ${R(x.roi)} olurdu.`
         : `<span class="ins">yetersiz veri (n=${N(x.n)})</span>`;
       return `<tr><td>${nm[o]}</td><td>${P(c.m1x2.b365.p[o])}</td><td>${P(c.elo.all[o])}</td><td>${PP(x.gap)}</td></tr><tr class="sub"><td></td><td colspan="3">${hist}</td></tr>`;
     }).join('');
-    return `<table class="t"><thead><tr><th></th><th>Piyasa (Bet365, marjsız)</th><th>Elo sıklığı (tüm ligler)</th><th>Fark</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="tiny">Fark = Elo aralığı sıklığı − piyasa olasılığı. Geçmiş karşılaştırmada Elo aralığı sıklıkları o tarihe kadarki tüm veriden hesaplandığı için bu tablo betimleyicidir; bir öngörü değildir.</div>`;
+    return `<table class="t"><thead><tr><th></th><th>Bahisçiye göre şans (Bet365)</th><th>Güç puanına göre geçmiş sıklık (tüm ligler)</th><th>Güç puanı geçmişi bahisçiye göre</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tiny">Güç puanı aralıklarının geçmiş sıklıkları o tarihe kadarki tüm veriden hesaplandığı için bu tablo geçmişi anlatır; bir öngörü değildir.</div>`;
   }
 
   function sSim(c) {
@@ -221,14 +307,14 @@
   }
 
   function freqRow(name, f, key) { return `<tr><td>${name}${ins(f.n)}</td><td>${P(f[key || 'over'])}</td><td>${P(f.under)}</td></tr>`; }
-  function sOU(c) {
+  function sOU(c, hasOdds) {
     const m = c.ou.market, h = c.ou.history, s = c.ou.similar;
-    const row = (name, x) => (x ? `<tr><td>${name}</td><td>${O(x.odds.O)} / ${O(x.odds.U)}</td><td>${P(x.margin)}</td><td>${P(x.p.O)} / ${P(x.p.U)}</td></tr>` : `<tr><td>${name}</td><td colspan="3" class="muted">oran yok</td></tr>`);
-    const sim = s.available
+    const row = (name, x) => (x ? `<tr><td>${name}</td><td>${O(x.odds.O)} / ${O(x.odds.U)}</td><td>${P(x.margin)}</td><td>${P(x.p.O)} / ${P(x.p.U)}</td></tr>` : '');
+    const sim = s.available && hasOdds
       ? `<table class="t"><thead><tr><th>Benzer Üst oranı (±%${s.band * 100})</th><th>Üst sıklığı</th><th>ROI Üst / Alt</th></tr></thead><tbody>
         <tr><td>Aynı lig${ins(s.league.n)}</td><td>${P(s.league.over)}</td><td>${R(s.league.roiOver)} / ${R(s.league.roiUnder)}</td></tr>
-        <tr><td>Tüm ligler${ins(s.all.n)}</td><td>${P(s.all.over)}</td><td>${R(s.all.roiOver)} / ${R(s.all.roiUnder)}</td></tr></tbody></table>` : reason(s.reason);
-    return `<table class="t"><thead><tr><th></th><th>Üst / Alt</th><th>Marj</th><th>Marjsız Üst / Alt</th></tr></thead><tbody>${row('Bet365', m.b365)}${row('Maksimum', m.max)}</tbody></table>
+        <tr><td>Tüm ligler${ins(s.all.n)}</td><td>${P(s.all.over)}</td><td>${R(s.all.roiOver)} / ${R(s.all.roiUnder)}</td></tr></tbody></table>` : '';
+    return `${hasOdds ? `<table class="t"><thead><tr><th></th><th>Üst / Alt</th><th>Bahisçi payı</th><th>Oranlara göre şans Üst / Alt</th></tr></thead><tbody>${row('Bet365', m.b365)}${row('En yüksek', m.max)}</tbody></table>` : '<div class="muted">Alt/Üst oranı girilmedi; yalnızca geçmiş sıklık gösteriliyor.</div>'}
       <table class="t"><thead><tr><th>Geçmiş sıklık (2,5 gol)</th><th>Üst</th><th>Alt</th></tr></thead><tbody>
       ${freqRow('Lig, bu sezon', h.leagueSeason)}${freqRow('Lig, tüm sezonlar', h.leagueAll)}${freqRow('İki takımın son 10 maçı', h.teamsLast10)}</tbody></table>${sim}`;
   }
@@ -243,23 +329,23 @@
   }
   function mkText(m) {
     if (!m) return '<span class="muted">oran girilmedi</span>';
-    if (m.normalized) return `marjsız olasılık Üst ${P(m.pOver)} / Alt ${P(m.pUnder)} (marj ${P(m.margin)})`;
+    if (m.normalized) return `oranlara göre şans Üst ${P(m.pOver)} / Alt ${P(m.pUnder)} (bahisçi payı ${P(m.margin)})`;
     return `${m.pOver != null ? 'Üst ' + P(m.pOver) : 'Alt ' + P(m.pUnder)} <span class="muted">(${esc(m.note)})</span>`;
   }
 
   function sDC(c) {
     const d = c.doubleChance; if (!d.available) return reason(d.reason);
-    return `<div class="tag2">${esc(d.note)}</div><table class="t"><thead><tr><th></th><th>Yaklaşık oran</th><th>Marjsız olasılık</th><th>Benzer maçlarda sıklık (lig / tüm)</th></tr></thead><tbody>
+    return `<div class="tag2">${esc(d.note)}</div><table class="t"><thead><tr><th></th><th>Yaklaşık oran</th><th>Oranlara göre şans</th><th>Benzer maçlarda sıklık (lig / tüm)</th></tr></thead><tbody>
       ${d.rows.map((r) => `<tr><td>${r.key}</td><td>${O(r.approxOdd)}</td><td>${P(r.p)}</td><td>${r.similarLeague ? `${P(r.similarLeague.p)}${ins(r.similarLeague.n)} / ${P(r.similarAll.p)}${ins(r.similarAll.n)}` : '—'}</td></tr>`).join('')}</tbody></table>
       <div class="tiny">Yaklaşık oran = 1 / (1/oran₁ + 1/oran₂), Bet365 1X2 oranlarından türetildi; bahisçinin sunduğu gerçek çifte şans oranı farklı olabilir.</div>`;
   }
 
   function sAH(c) {
     const a = c.ah; if (!a.available) return reason(a.reason);
-    const mrow = (name, m) => (m ? `<tr><td>${name}</td><td>${O(m.odds.H)} / ${O(m.odds.A)}</td><td>${P(m.margin)}</td><td>${P(m.p.H)} / ${P(m.p.A)}</td></tr>` : `<tr><td>${name}</td><td colspan="3" class="muted">oran yok</td></tr>`);
+    const mrow = (name, m) => (m ? `<tr><td>${name}</td><td>${O(m.odds.H)} / ${O(m.odds.A)}</td><td>${P(m.margin)}</td><td>${P(m.p.H)} / ${P(m.p.A)}</td></tr>` : '');
     const hrow = (name, s) => `<tr><td>${name}${ins(s.n)}</td><td>${P(s.pWin)}</td><td>${P(s.pHalfWin)}</td><td>${P(s.pPush)}</td><td>${P(s.pHalfLoss)}</td><td>${P(s.pLoss)}</td></tr>`;
     return `<div>Çizgi (ev sahibi): <b>${a.line > 0 ? '+' : ''}${a.line}</b></div>
-      <table class="t"><thead><tr><th></th><th>Ev / Dep.</th><th>Marj</th><th>Marjsız Ev / Dep.</th></tr></thead><tbody>${mrow('Bet365', a.market.b365)}${mrow('Maksimum', a.market.max)}</tbody></table>
+      <table class="t"><thead><tr><th></th><th>Ev / Dep.</th><th>Bahisçi payı</th><th>Oranlara göre şans Ev / Dep.</th></tr></thead><tbody>${mrow('Bet365', a.market.b365)}${mrow('En yüksek', a.market.max)}</tbody></table>
       <table class="t"><thead><tr><th>Aynı çizgide ev sahibi</th><th>Kazanç</th><th>Yarım kaz.</th><th>İade</th><th>Yarım kayıp</th><th>Kayıp</th></tr></thead><tbody>${hrow('Aynı lig', a.league)}${hrow('Tüm ligler', a.all)}</tbody></table>`;
   }
 
@@ -280,7 +366,7 @@
       ${hist}
       <div class="grid3 lbls"><span>Korner çizgisi</span><span>Üst oranı</span><span>Alt oranı</span></div>
       <div class="grid3"><input class="cLine" inputmode="decimal" placeholder="örn. 9.5" value="${st.corner.line ?? ''}"><input class="cOver" inputmode="decimal" placeholder="örn. 1.85" value="${st.corner.over ?? ''}"><input class="cUnder" inputmode="decimal" placeholder="isteğe bağlı" value="${st.corner.under ?? ''}"></div>
-      <div class="tiny">Marjı çıkarmak için iki tarafın oranı gerekir; yalnız Üst oranı girilirse ham olasılık gösterilir.</div>
+      <div class="tiny">Bahisçi payını ayıklamak için iki tarafın oranı gerekir; yalnız Üst oranı girilirse şans doğrudan o orandan hesaplanır.</div>
       <button class="mini cUpd">Güncelle</button>
       ${line}
       <div class="warnline">${esc(k.noRoi)}</div>`;
@@ -304,5 +390,5 @@
       <div class="tiny">Varsayılan parametreler ve Bet365 oranlarıyla. Bu yalnızca kuralın mekanik çıktısıdır; kuralların geçmiş sonuçları Backtest sekmesinde görülebilir.</div>`;
   }
 
-  window.Week = { start };
+  window.Week = { start, _text: { poss, possAcc, possLoc, gen, loc, trDate, outcomeSentence, renderSummary } };
 })();
