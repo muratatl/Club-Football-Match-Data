@@ -40,7 +40,7 @@ jobs:
         run: python scripts/build_upcoming.py
 
       - name: Tests
-        run: node --test tests/backtest.test.js tests/analysis.test.js
+        run: node --test tests/*.test.js
 
       - name: Commit and push changes
         id: commit

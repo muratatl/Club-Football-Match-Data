@@ -66,10 +66,8 @@
   }
 
   // ---------- Elo buckets ----------
-  function bucketOf(diff) { return Math.max(-8, Math.min(7, Math.floor(diff / BUCKET))); }
+  function bucketOf(diff) { return Math.floor(diff / BUCKET); }
   function bucketLabel(b) {
-    if (b <= -8) return `< −${7 * BUCKET}`;
-    if (b >= 7) return `≥ +${7 * BUCKET}`;
     const lo = b * BUCKET, hi = lo + BUCKET, s = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x);
     return `${s(lo)} … ${s(hi)}`;
   }
@@ -178,8 +176,8 @@
     const teams = uniq([...lastN(teamPast(ix, fx.home, k), 10), ...lastN(teamPast(ix, fx.away, k), 10)]);
     let mk = null;
     if (ok(overOdd) && ok(underOdd)) { const n = normalize({ O: overOdd, U: underOdd }, ['O', 'U']); mk = { normalized: true, pOver: n.p.O, pUnder: n.p.U, margin: n.margin }; }
-    else if (ok(overOdd)) mk = { normalized: false, pOver: 1 / overOdd, note: 'Tek taraf oranıyla marj çıkarılamaz; ham olasılık gösteriliyor.' };
-    else if (ok(underOdd)) mk = { normalized: false, pUnder: 1 / underOdd, note: 'Tek taraf oranıyla marj çıkarılamaz; ham olasılık gösteriliyor.' };
+    else if (ok(overOdd)) mk = { normalized: false, pOver: 1 / overOdd, note: 'Yalnız bir tarafın oranı girildiği için bahisçi payı ayıklanamadı; şans doğrudan bu orandan hesaplandı.' };
+    else if (ok(underOdd)) mk = { normalized: false, pUnder: 1 / underOdd, note: 'Yalnız bir tarafın oranı girildiği için bahisçi payı ayıklanamadı; şans doğrudan bu orandan hesaplandı.' };
     return {
       line, market: mk,
       leagueSeason: lineFreq(lgSeason, line, totalGoals), leagueAll: lineFreq(lg, line, totalGoals),
@@ -292,8 +290,8 @@
     if (isNum(line)) {
       let mk = null;
       if (ok(overOdd) && ok(underOdd)) { const n = normalize({ O: overOdd, U: underOdd }, ['O', 'U']); mk = { normalized: true, pOver: n.p.O, pUnder: n.p.U, margin: n.margin }; }
-      else if (ok(overOdd)) mk = { normalized: false, pOver: 1 / overOdd, note: 'Tek taraf oranıyla marj çıkarılamaz; ham olasılık (marj dahil) gösteriliyor.' };
-      else if (ok(underOdd)) mk = { normalized: false, pUnder: 1 / underOdd, note: 'Tek taraf oranıyla marj çıkarılamaz; ham olasılık (marj dahil) gösteriliyor.' };
+      else if (ok(overOdd)) mk = { normalized: false, pOver: 1 / overOdd, note: 'Yalnız bir tarafın oranı girildiği için bahisçi payı ayıklanamadı; şans doğrudan bu orandan hesaplandı.' };
+      else if (ok(underOdd)) mk = { normalized: false, pUnder: 1 / underOdd, note: 'Yalnız bir tarafın oranı girildiği için bahisçi payı ayıklanamadı; şans doğrudan bu orandan hesaplandı.' };
       out.line = { line, market: mk, teamsLast10: lineFreq(uniq([...h, ...a]), line, totalCorners),
         leagueSeason: lineFreq(lgSeason, line, totalCorners), leagueAll: lineFreq(lg, line, totalCorners) };
     }
@@ -308,6 +306,66 @@
       f3a: away.available ? away.form3 : null, f5a: away.available ? away.form5 : null };
     const odds = Object.assign({ H: null, D: null, A: null, O: null, U: null }, (fx.odds && fx.odds.b365) || {});
     return Object.keys(S.STRATEGIES).map((k) => Object.assign({ key: k }, S.explain(k, view, {}, odds)));
+  }
+
+  // ---------- plain-language summary (top of the card) ----------
+  const SUMMARY_ELO_HALF = 50;   // Elo window: fixture difference ±50 (e.g. 303 … 403)
+  function counts(list) {
+    const c = { n: list.length, H: 0, D: 0, A: 0 };
+    for (const m of list) c[resultOf(m)]++;
+    c.enough = enough(c.n);
+    return c;
+  }
+  function summary(ix, fx, k) {
+    const src = fx.odds && fx.odds.b365 && OUT.every((o) => ok(fx.odds.b365[o])) ? 'b365'
+      : fx.odds && fx.odds.max && OUT.every((o) => ok(fx.odds.max[o])) ? 'max' : null;
+    const out = { home: fx.home, away: fx.away, div: fx.div, season: B.seasonOf(fx.date) };
+    // season size of this league so far (matches before the fixture date)
+    let sn = 0, sLast = null;
+    for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (m.div === fx.div && m.season === out.season) { sn++; sLast = m.date; } }
+    out.seasonInfo = { season: out.season, label: B.seasonLabel(out.season), n: sn, lastDate: sLast };
+    if (!src) { out.reason = '1X2 oranı girilmediği için oran özetleri gösterilemiyor.'; }
+    else {
+      const o = fx.odds[src], nm = normalize(o, OUT);
+      out.odds = { H: o.H, D: o.D, A: o.A, source: src === 'b365' ? 'Bet365' : 'en yüksek oran' };
+      out.chance = nm.p;
+      out.fav = OUT.reduce((a, b) => (nm.p[b] > nm.p[a] ? b : a), 'H');
+      // past matches with a similar HOME odd (±10 %), using the same odds source
+      const lo = o.H * (1 - ODDS_BAND), hi = o.H * (1 + ODDS_BAND);
+      const inBand = (m) => ok(m[src].H) && m[src].H >= lo && m[src].H <= hi;
+      const season = [], last3 = [], all = [];
+      for (let i = 0; i < k; i++) {
+        const m = ix.ms[i]; if (!inBand(m)) continue;
+        all.push(m);
+        if (m.div === fx.div && m.season >= out.season - 2) { last3.push(m); if (m.season === out.season) season.push(m); }
+      }
+      out.similar = { lo, hi, season: counts(season), last3: Object.assign(counts(last3), { from: B.seasonLabel(out.season - 2), to: B.seasonLabel(out.season) }), all: counts(all) };
+      // flat 1-unit stake on the bookmaker's most likely outcome, in past matches whose odd for that outcome was within ±10 %
+      const f = out.fav, flo = o[f] * (1 - ODDS_BAND), fhi = o[f] * (1 + ODDS_BAND);
+      let n = 0, profit = 0;
+      for (let i = 0; i < k; i++) {
+        const m = ix.ms[i], x = m[src][f];
+        if (!ok(x) || x < flo || x > fhi) continue;
+        n++; profit += resultOf(m) === f ? x - 1 : -1;
+      }
+      out.profit = { outcome: f, lo: flo, hi: fhi, n, per100: n ? profit / n * 100 : null, enough: enough(n) };
+    }
+    // Elo: past matches (all leagues) whose Elo difference is within ±50 of this one
+    const h = fx.elo && fx.elo.home, a = fx.elo && fx.elo.away;
+    if (isNum(h) && isNum(a)) {
+      const d = h - a, lo = d - SUMMARY_ELO_HALF, hi = d + SUMMARY_ELO_HALF, list = [];
+      for (let i = 0; i < k; i++) { const m = ix.ms[i], x = eloDiff(m); if (x !== null && x >= lo && x <= hi) list.push(m); }
+      out.elo = Object.assign({ home: h, away: a, diff: d, lo, hi, snapshot: fx.elo.date }, counts(list));
+    } else out.elo = { reason: 'Takımlardan en az birinin güç puanı (Elo) yok.' };
+    // Over/Under 2.5 (only when odds were given)
+    const ou = fx.odds && ((fx.odds.b365 && ok(fx.odds.b365.O) && ok(fx.odds.b365.U) && fx.odds.b365) || (fx.odds.max && ok(fx.odds.max.O) && ok(fx.odds.max.U) && fx.odds.max));
+    if (ou) {
+      const nm = normalize(ou, ['O', 'U']);
+      let n = 0, over = 0;
+      for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (m.div === fx.div && m.season === out.season) { n++; if (totalGoals(m) > 2.5) over++; } }
+      out.ou = { O: ou.O, U: ou.U, pOver: nm.p.O, season: { n, over, enough: enough(n) } };
+    }
+    return out;
   }
 
   // ---------- card ----------
@@ -328,11 +386,12 @@
       doubleChance: doubleChance(m1x2, similar), ou: ouSection(ix, fx, k), ah: ahSection(ix, fx, k),
       home, away, strategies: strategySection(fx, home, away),
       corners: cornerSection(ix, fx, k, c.line, c.over, c.under),
+      summary: summary(ix, fx, k),
       goalLines: (opts.goalLines || []).filter((g) => isNum(g.line)).map((g) => goalLine(ix, fx, k, g.line, g.over, g.under)),
     };
   }
 
-  const api = { createIndex, card, normalize, bucketOf, bucketLabel, ahResult, MIN_N, ODDS_BAND, ELO_BAND, GAP_BAND };
+  const api = { createIndex, card, summary, normalize, bucketOf, bucketLabel, ahResult, MIN_N, ODDS_BAND, ELO_BAND, GAP_BAND };
   if (isNode) module.exports = api;
   else root.Analysis = api;
 })(typeof self !== 'undefined' ? self : this);
