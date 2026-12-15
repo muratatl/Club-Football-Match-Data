@@ -5,7 +5,7 @@
   const A = window.Analysis, B = window.Backtest;
   const LEAGUES = window.LEAGUES || {};
   const NOTE = 'Geçmiş veriler geleceği garanti etmez. Bahisçi marjı uzun vadede kaybettirir. Bu araç bilgi amaçlıdır.';
-  let IX = null, UP = null, started = false, manualSeq = 0;
+  let IX = null, UP = null, started = false;
 
   // ---------- formatting ----------
   const isNum = (x) => typeof x === 'number' && isFinite(x);
@@ -109,46 +109,131 @@
   }
 
   // ---------- manual entry ----------
+  const E = window.Entry;
+  let STORE = null;
+  const DIGER = 'Diğer (yaz)';
   function initManual() {
+    STORE = E.store();
     const sel = $('mDiv');
-    const divs = Object.keys(LEAGUES);
-    sel.innerHTML = divs.map((d) => `<option value="${d}">${lg(d)}</option>`).join('');
-    sel.value = 'T1';
+    sel.innerHTML = Object.keys(LEAGUES).map((d) => `<option value="${d}">${lg(d)}</option>`).join('');
+    sel.value = LEAGUES.T1 ? 'T1' : sel.options[0].value;
     $('mDate').value = (UP && UP.today) || new Date().toISOString().slice(0, 10);
+    const season = E.latestSeason(IX.ms);
+    const hs = $('mHome'), as = $('mAway'), ht = $('mHomeTxt'), at = $('mAwayTxt');
+
+    // teams: that league's current-season clubs, alphabetical, + "Diğer (yaz)"
     const fillTeams = () => {
-      const d = sel.value, last = IX.ms.length ? IX.ms[IX.ms.length - 1].season : 0, set = new Set();
-      for (let i = IX.ms.length - 1; i >= 0; i--) { const m = IX.ms[i]; if (m.season < last - 1) break; if (m.div === d) { set.add(m.home); set.add(m.away); } }
-      $('mTeams').innerHTML = [...set].sort((a, b) => a.localeCompare(b, 'tr')).map((t) => `<option value="${esc(t)}">`).join('');
+      const teams = E.teamsForLeague(IX.ms, sel.value, season);
+      const opts = `<option value="">Seçin…</option>` + teams.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('') + `<option value="${E.OTHER}">${DIGER}</option>`;
+      hs.innerHTML = opts; as.innerHTML = opts;
+      syncTeams();
     };
-    sel.onchange = fillTeams; fillTeams();
+    const syncTeams = () => {   // a club picked on one side is disabled on the other
+      for (const [me, other] of [[hs, as], [as, hs]]) {
+        for (const o of me.options) o.disabled = !!o.value && o.value !== E.OTHER && o.value === other.value;
+      }
+      ht.classList.toggle('hide', hs.value !== E.OTHER);
+      at.classList.toggle('hide', as.value !== E.OTHER);
+    };
+    sel.onchange = fillTeams; hs.onchange = syncTeams; as.onchange = syncTeams;
+    fillTeams();
+
+    // threshold chips
+    let thr = 5;
+    const thrBox = $('mThr');
+    const drawThr = () => { thrBox.innerHTML = E.THRESHOLDS.map((t) => `<button type="button" class="chip${t === thr ? ' on' : ''}" data-t="${t}" aria-pressed="${t === thr}">%${t}</button>`).join(''); };
+    thrBox.onclick = (e) => { const b = e.target.closest('.chip'); if (b) { thr = +b.dataset.t; drawThr(); } };
+    drawThr();
+
+    // goal lines: one button per line, each line keeps its own Üst/Alt values
+    let gSel = 2.5;
+    $('mGoalRows').innerHTML = E.GOAL_LINES.map((l) => `<div class="glin${l === gSel ? '' : ' hide'}" data-l="${l}">
+        <div class="lbls grid2"><span>Üst ${E.lineLabel(l)}</span><span>Alt ${E.lineLabel(l)}</span></div>
+        <div class="grid2"><input class="odd gO" inputmode="decimal" placeholder="Üst"><input class="odd gU" inputmode="decimal" placeholder="Alt"></div></div>`).join('');
+    const rowOf = (l) => $('mGoalRows').querySelector(`.glin[data-l="${l}"]`);
+    const drawGoalBtns = () => {
+      $('mGoalBtns').innerHTML = E.GOAL_LINES.map((l) => {
+        const r = rowOf(l), has = r.querySelector('.gO').value || r.querySelector('.gU').value;
+        return `<button type="button" class="chip${l === gSel ? ' on' : ''}${has ? ' has' : ''}" data-l="${l}" aria-pressed="${l === gSel}">${E.lineLabel(l)}</button>`;
+      }).join('');
+      $('mGoalRows').querySelectorAll('.glin').forEach((r) => r.classList.toggle('hide', +r.dataset.l !== gSel));
+    };
+    $('mGoalBtns').onclick = (e) => { const b = e.target.closest('.chip'); if (b) { gSel = +b.dataset.l; drawGoalBtns(); } };
+    drawGoalBtns();
+
+    // AH and corner lines come from fixed lists
+    $('mAh').innerHTML = `<option value="">Yok</option>` + E.AH_LINES.map((l) => `<option value="${l}">${E.ahLabel(l)}</option>`).join('');
+    $('mCl').innerHTML = `<option value="">Yok</option>` + E.CORNER_LINES.map((l) => `<option value="${l}">${E.lineLabel(l)}</option>`).join('');
+
+    // odds fields: mark what cannot be read as an odd
+    $('manual').addEventListener('input', (e) => {
+      if (!e.target.classList.contains('odd')) return;
+      const v = e.target.value.trim();
+      e.target.classList.toggle('bad', !!v && E.parseOdd(v) === null);
+    });
+
+    if (!STORE.available()) $('mStoreNote').textContent = 'Tarayıcı kayıt izni vermiyor; girilen maçlar sayfa yenilenince kaybolur.';
+
     $('mGo').onclick = () => {
-      const home = $('mHome').value.trim(), away = $('mAway').value.trim(), msg = $('mMsg');
-      if (!home || !away) { msg.textContent = 'Ev sahibi ve deplasman takımını girin.'; return; }
-      if (home === away) { msg.textContent = 'İki takım aynı olamaz.'; return; }
-      const known = (t) => IX.byTeam.has(t);
-      const warn = [home, away].filter((t) => !known(t));
-      const eloOf = (t) => (UP && UP.elo && UP.elo[t]) || null;
-      const eh = eloOf(home), ea = eloOf(away);
-      const g = (id) => num($(id).value);
-      const fx = {
-        div: sel.value, date: $('mDate').value, time: $('mTime').value || '', home, away, manual: true,
-        odds: { b365: { H: g('mH'), D: g('mD'), A: g('mA'), O: g('mO'), U: g('mU') }, max: { H: g('mxH'), D: g('mxD'), A: g('mxA'), O: null, U: null } },
-        ah: g('mAh') !== null ? { line: g('mAh'), b365: { H: g('mAhH'), A: g('mAhA') }, max: { H: null, A: null } } : null,
-        elo: { home: eh ? eh[0] : null, away: ea ? ea[0] : null, date: [eh, ea].filter(Boolean).map((x) => x[1]).sort().pop() || null },
+      const val = (id) => $(id).value.trim();
+      const team = (s, t) => (s.value === E.OTHER ? t.value.trim() : s.value);
+      const goals = {};
+      for (const l of E.GOAL_LINES) { const r = rowOf(l); goals[String(l)] = { O: r.querySelector('.gO').value.trim(), U: r.querySelector('.gU').value.trim() }; }
+      const entry = {
+        id: E.newId(), div: sel.value, date: $('mDate').value, home: team(hs, ht), away: team(as, at), threshold: thr,
+        open: { H: val('mOH'), D: val('mOD'), A: val('mOA') }, cur: { H: val('mH'), D: val('mD'), A: val('mA') },
+        goals,
+        ah: { line: $('mAh').value === '' ? null : +$('mAh').value, H: val('mAhH'), A: val('mAhA') },
+        corner: { line: $('mCl').value === '' ? null : +$('mCl').value, O: val('mCO'), U: val('mCU') },
       };
-      msg.textContent = warn.length ? `Uyarı: ${warn.join(', ')} veri setinde bulunamadı; o takımın geçmişi boş kalacak.` : '';
-      const slot = document.createElement('div');
-      slot.className = 'fx manual';
-      slot.innerHTML = `<div class="dayhead">Elle girilen maç #${++manualSeq}</div><div class="cardslot"></div>`;
-      $('manualCards').prepend(slot);
-      mountCard(slot.querySelector('.cardslot'), fx);
-      slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const msg = $('mMsg'), errs = E.validate(entry);
+      if (errs.length) { msg.innerHTML = `<span class="neg">${errs.map(esc).join('<br>')}</span>`; return; }
+      const warn = [entry.home, entry.away].filter((t) => !IX.byTeam.has(t));
+      const saved = STORE.add(entry);
+      msg.textContent = (warn.length ? `Uyarı: ${warn.join(', ')} veri setinde bulunamadı; o takımın geçmişi boş kalacak. ` : '') + (saved ? 'Kaydedildi.' : 'Kart oluşturuldu (tarayıcıya kaydedilemedi).');
+      const el = addSaved(entry, true);
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      drawGoalBtns();
     };
+
+    $('manualCards').innerHTML = '';
+    STORE.list().slice().reverse().forEach((e) => addSaved(e, false));
+  }
+
+  // one saved manual match: header (tap to open/close) + "Sil"; the card is computed only when opened
+  function addSaved(entry, open) {
+    const wrap = document.createElement('div');
+    wrap.className = 'fx manual';
+    const c = entry.cur || {};
+    wrap.innerHTML = `<div class="delrow"><div class="dayhead">Elle girildi · ${esc(trDate(entry.date))}</div><button type="button" class="del">Sil</button></div>
+      <button class="fxbtn"><span class="fxt">${lg(entry.div)}</span><span class="fxn">${esc(entry.home)} – ${esc(entry.away)}</span>
+      <span class="fxo">1 ${esc(c.H || '—')} · X ${esc(c.D || '—')} · 2 ${esc(c.A || '—')}</span></button><div class="cardslot"></div>`;
+    const slot = wrap.querySelector('.cardslot');
+    const mount = () => {
+      const o = E.cardOptions(entry);
+      mountCard(slot, E.toFixture(entry, UP && UP.elo), { corner: o.corner, goalLines: o.goalLines });
+    };
+    wrap.querySelector('.fxbtn').onclick = () => { if (slot.innerHTML) slot.innerHTML = ''; else mount(); };
+    wrap.querySelector('.del').onclick = () => { if (STORE) STORE.remove(entry.id); wrap.remove(); };
+    $('manualCards').prepend(wrap);
+    if (open) mount();
+    return wrap;
+  }
+
+  // opening -> current odds lines (form input only; no historical calculation exists for it)
+  function renderMovement(fx) {
+    if (!fx.open) return '';
+    const rows = E.movement(fx.open, fx.odds.b365, fx.threshold);
+    const chips = E.THRESHOLDS.map((t) => `<button type="button" class="chip mvT${t === fx.threshold ? ' on' : ''}" data-t="${t}" aria-pressed="${t === fx.threshold}">%${t}</button>`).join('');
+    return `<div class="mvbox"><div class="fhead">Açılıştan bu yana oran değişimi</div>
+      ${rows.length ? `<ul class="mv">${rows.map((r) => `<li${r.over ? ' class="over"' : ''}>${esc(E.movementText(r))}${r.over ? ` · %${fx.threshold} eşiğini geçti` : ''}</li>`).join('')}</ul>` : '<div class="muted">Açılış ve güncel oranın ikisi de girilen sonuç yok.</div>'}
+      <div class="chips">${chips}</div>
+      <div class="muted tiny">Geçmiş oran hareketi verisi yok: veri setinde maç başına tek oran var, kaynakta da açılış oranı tutulmuyor. Bu yüzden "oranı düşen maçlarda ne oldu" hesabı yapılmadı.</div></div>`;
   }
 
   // ---------- card ----------
-  function mountCard(slot, fx) {
-    const st = { corner: { line: null, over: null, under: null }, goalLines: [{ line: 1.5, over: null, under: null }, { line: 3.5, over: null, under: null }] };
+  function mountCard(slot, fx, init) {
+    const st = init || { corner: { line: null, over: null, under: null }, goalLines: [{ line: 1.5, over: null, under: null }, { line: 3.5, over: null, under: null }] };
     const draw = () => {
       slot.innerHTML = '<div class="muted pad">Hesaplanıyor…</div>';
       setTimeout(() => {
@@ -158,6 +243,7 @@
         if (c.error) { slot.innerHTML = `<div class="mcard"><span class="neg">${esc(c.error)}</span><div class="cardnote">${NOTE}</div></div>`; return; }
         slot.innerHTML = renderCard(c, st);
         bindInputs(slot, st, draw);
+        bindMovement(slot, fx);
       }, 10);
     };
     draw();
@@ -178,6 +264,16 @@
     };
   }
 
+  function bindMovement(slot, fx) {
+    const box = slot.querySelector('.mvslot'); if (!box) return;
+    box.onclick = (e) => {
+      const b = e.target.closest('.mvT'); if (!b) return;
+      fx.threshold = +b.dataset.t;
+      if (STORE && fx.entryId) STORE.update(fx.entryId, { threshold: fx.threshold });
+      box.innerHTML = renderMovement(fx);
+    };
+  }
+
   const sec = (title, body, open) => `<details class="sec"${open ? ' open' : ''}><summary>${title}</summary><div class="secb">${body}</div></details>`;
   const reason = (r) => `<div class="muted">${esc(r)}</div>`;
 
@@ -190,6 +286,7 @@
     const hasOU = !!(c.ou.market.b365 || c.ou.market.max);
     return `<div class="mcard">${head}
       ${renderSummary(c)}
+      ${fx.open ? `<div class="mvslot">${renderMovement(fx)}</div>` : ''}
       <div class="dethead">Ayrıntılar (dokunarak açın)</div>
       ${has1x2 ? sec('1X2 oranları ve oranlara göre şans', s1x2(c)) : ''}
       ${sec('Güç puanı (Elo) farkına göre geçmiş sonuçlar', sElo(c))}

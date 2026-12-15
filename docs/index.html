@@ -107,6 +107,21 @@
   .dethead { margin: 12px 0 2px; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .5px; }
   .cardnote { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #2a0f15; border-left: 3px solid var(--red); font-size: .8rem; }
   .mform .grid3 label, .mform label { margin-top: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+  .mform .grid2 input { width: 100%; }
+  .mform input.bad { border-color: var(--red); }
+  #mHomeTxt, #mAwayTxt { margin-top: 6px; }
+  .fgroup { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .fhead { color: var(--gold); font-weight: 700; font-size: .9rem; margin-bottom: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip { border: 1px solid var(--line); background: var(--card2); color: var(--text); border-radius: 18px; padding: 8px 14px; font-size: .9rem; min-width: 56px; }
+  .chip.on { border-color: var(--gold); color: var(--gold); background: #2a2210; font-weight: 700; }
+  .chip.has::after { content: " •"; color: var(--gold); }
+  ul.mv { margin: 4px 0; padding-left: 18px; } ul.mv li { margin-bottom: 3px; }
+  ul.mv li.over { color: var(--gold); font-weight: 700; }
+  .mvbox { margin: 8px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .delrow { display: flex; justify-content: space-between; align-items: center; }
+  .del { border: 1px solid var(--red); background: transparent; color: var(--red); border-radius: 8px; padding: 6px 12px; font-size: .85rem; }
   @media (min-width: 760px) {
     .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .chartbox { height: 340px; }
@@ -178,26 +193,54 @@
     <div id="weekList"></div>
     <details class="card mform" id="manual">
       <summary style="cursor:pointer;color:var(--gold);font-weight:700">Elle maç ve oran gir</summary>
-      <div class="tiny">Listede olmayan bir maç (örn. Galatasaray – Alanyaspor) için takımları ve bahisçide gördüğünüz oranları girin. Boş bırakılan oranlar "oran yok" olarak gösterilir.</div>
+      <div class="tiny">Listede olmayan bir maç (örn. Galatasaray – Alanyaspor) için takımları seçin, bahisçide gördüğünüz oranları yazın. Ondalık için nokta da virgül de olur. Boş bırakılan oranlar kartta gösterilmez.</div>
       <div class="grid row">
         <div><label for="mDiv">Lig</label><select id="mDiv"></select></div>
         <div><label for="mDate">Tarih</label><input id="mDate" type="date"></div>
       </div>
       <div class="grid row">
-        <div><label for="mHome">Ev sahibi</label><input id="mHome" list="mTeams" autocomplete="off" placeholder="Galatasaray"></div>
-        <div><label for="mAway">Deplasman</label><input id="mAway" list="mTeams" autocomplete="off" placeholder="Alanyaspor"></div>
+        <div><label for="mHome">Ev sahibi</label><select id="mHome"></select>
+          <input id="mHomeTxt" class="hide" autocomplete="off" placeholder="Takım adını yazın"></div>
+        <div><label for="mAway">Deplasman</label><select id="mAway"></select>
+          <input id="mAwayTxt" class="hide" autocomplete="off" placeholder="Takım adını yazın"></div>
       </div>
-      <datalist id="mTeams"></datalist>
-      <label class="row">Bet365 1 / X / 2</label>
-      <div class="grid3"><input id="mH" inputmode="decimal" placeholder="1"><input id="mD" inputmode="decimal" placeholder="X"><input id="mA" inputmode="decimal" placeholder="2"></div>
-      <label>Maksimum 1 / X / 2 (isteğe bağlı)</label>
-      <div class="grid3"><input id="mxH" inputmode="decimal" placeholder="1"><input id="mxD" inputmode="decimal" placeholder="X"><input id="mxA" inputmode="decimal" placeholder="2"></div>
-      <label>Bet365 Üst 2.5 / Alt 2.5 (isteğe bağlı)</label>
-      <div class="grid3"><input id="mO" inputmode="decimal" placeholder="Üst"><input id="mU" inputmode="decimal" placeholder="Alt"><input id="mTime" placeholder="saat (ops.)"></div>
-      <label>Asya handikapı: ev çizgisi / ev oranı / dep. oranı (isteğe bağlı)</label>
-      <div class="grid3"><input id="mAh" inputmode="decimal" placeholder="örn. -1.25"><input id="mAhH" inputmode="decimal" placeholder="ev"><input id="mAhA" inputmode="decimal" placeholder="dep."></div>
-      <button class="btn row" id="mGo">Kartı oluştur</button>
+
+      <div class="fgroup">
+        <div class="fhead">Maç sonucu (1 / X / 2)</div>
+        <div class="lbls grid3"><span>1 · ev sahibi</span><span>X · beraberlik</span><span>2 · deplasman</span></div>
+        <label>Açılış oranı <span class="muted">(isteğe bağlı)</span></label>
+        <div class="grid3"><input id="mOH" class="odd" inputmode="decimal" placeholder="1"><input id="mOD" class="odd" inputmode="decimal" placeholder="X"><input id="mOA" class="odd" inputmode="decimal" placeholder="2"></div>
+        <label>Güncel oran</label>
+        <div class="grid3"><input id="mH" class="odd" inputmode="decimal" placeholder="1"><input id="mD" class="odd" inputmode="decimal" placeholder="X"><input id="mA" class="odd" inputmode="decimal" placeholder="2"></div>
+        <label>Oran değişimi şu eşiği geçince vurgula</label>
+        <div class="chips" id="mThr"></div>
+      </div>
+
+      <div class="fgroup">
+        <div class="fhead">Gol çizgisi (Alt / Üst)</div>
+        <div class="chips" id="mGoalBtns"></div>
+        <div id="mGoalRows"></div>
+        <div class="tiny">2.5 için tam analiz yapılır; 1.5 ve 3.5 için yalnızca geçmişte ne sıklıkla olduğu gösterilir.</div>
+      </div>
+
+      <div class="fgroup">
+        <div class="fhead">Asya handikapı <span class="muted">(isteğe bağlı)</span></div>
+        <label for="mAh">Ev sahibi çizgisi</label><select id="mAh"></select>
+        <div class="lbls grid2"><span>Ev sahibi oranı</span><span>Deplasman oranı</span></div>
+        <div class="grid2"><input id="mAhH" class="odd" inputmode="decimal" placeholder="ev"><input id="mAhA" class="odd" inputmode="decimal" placeholder="dep."></div>
+      </div>
+
+      <div class="fgroup">
+        <div class="fhead">Korner <span class="muted">(isteğe bağlı)</span></div>
+        <label for="mCl">Toplam korner çizgisi</label><select id="mCl"></select>
+        <div class="lbls grid2"><span>Üst</span><span>Alt</span></div>
+        <div class="grid2"><input id="mCO" class="odd" inputmode="decimal" placeholder="Üst"><input id="mCU" class="odd" inputmode="decimal" placeholder="Alt"></div>
+        <div class="tiny">Kornerde yalnızca geçmiş sıklık gösterilir, kazanç/kayıp hesaplanmaz.</div>
+      </div>
+
+      <button class="btn row" id="mGo">Kartı oluştur ve kaydet</button>
       <div class="status" id="mMsg"></div>
+      <div class="tiny" id="mStoreNote"></div>
     </details>
   </div>
 
@@ -437,6 +480,7 @@
   if (location.hash === '#tabWeek') document.querySelector('#tabs [data-t="tabWeek"]').click();
 })();
 </script>
+<script src="entry.js"></script>
 <script src="week.js"></script>
 <script>if (location.hash === '#tabWeek' && window.Week) window.Week.start();</script>
 </body>
