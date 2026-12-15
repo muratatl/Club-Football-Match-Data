@@ -27,6 +27,7 @@
         f3h: num(g('F3H')), f5h: num(g('F5H')), f3a: num(g('F3A')), f5a: num(g('F5A')),
         b365: { H: num(g('B365H')), D: num(g('B365D')), A: num(g('B365A')), O: num(g('B365O')), U: num(g('B365U')) },
         max: { H: num(g('MaxH')), D: num(g('MaxD')), A: num(g('MaxA')), O: num(g('MaxO')), U: num(g('MaxU')) },
+        hc: num(g('HC')), ac: num(g('AC')), ahh: num(g('AHh')),
       });
     }
     return out;

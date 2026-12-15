@@ -1,0 +1,68 @@
+# Daily data update: finished matches + computed Elo snapshots + upcoming fixtures,
+# then redeploy GitHub Pages. Scheduled runs only happen on the default branch (main).
+name: Update data
+
+on:
+  schedule:
+    - cron: '47 5 * * *'      # every day 05:47 UTC
+  workflow_dispatch: {}       # "Run workflow" button in the Actions tab
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Python packages
+        run: pip install pandas numpy
+
+      - name: Append finished matches and Elo snapshots
+        run: python scripts/update_results.py
+
+      - name: Build upcoming fixtures (docs/data/upcoming.json)
+        run: python scripts/build_upcoming.py
+
+      - name: Tests
+        run: node --test tests/backtest.test.js tests/analysis.test.js
+
+      - name: Commit and push changes
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/Matches_updated.csv data/EloRatings_updated.csv docs/data
+          if git diff --cached --quiet; then
+            echo "No data changes."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Daily data update $(date -u +%F)"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  # Pushes made with GITHUB_TOKEN do not start other workflows, so deploy Pages from here.
+  deploy:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

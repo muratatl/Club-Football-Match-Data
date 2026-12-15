@@ -62,6 +62,44 @@
   .note { color: var(--muted); font-size: .8rem; margin-top: 8px; }
   .hide { display: none !important; }
   footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 16px; }
+  .tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 8px 0; background: var(--bg); }
+  .tabs button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 10px; padding: 10px; font-size: .95rem; font-weight: 600; }
+  .tabs button.on { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+  .muted { color: var(--muted); } .pad { padding: 10px 2px; } .tiny { color: var(--muted); font-size: .76rem; margin-top: 4px; }
+  .warnline { border-left: 3px solid var(--gold); padding: 6px 8px; margin: 8px 0; background: #241c10; font-size: .85rem; border-radius: 6px; }
+  .dayhead { color: var(--gold); font-weight: 700; font-size: .85rem; margin: 12px 2px 6px; }
+  .fx { margin-bottom: 8px; }
+  .fxbtn { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+  .fxt { color: var(--muted); font-size: .78rem; } .fxn { font-weight: 700; } .fxo { color: var(--gold); font-size: .85rem; }
+  .mcard { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 12px; padding: 12px; margin-top: 6px; }
+  .mhead { margin-bottom: 8px; } .mleague { color: var(--muted); font-size: .8rem; } .mteams { font-size: 1.15rem; font-weight: 800; margin: 2px 0; }
+  .mteams span { color: var(--red); } .mmeta { font-size: .85rem; }
+  .tag { background: var(--red-d); color: #fff; border-radius: 6px; padding: 1px 6px; font-size: .75rem; }
+  .tag2 { display: inline-block; border: 1px dashed var(--gold); color: var(--gold); border-radius: 6px; padding: 2px 6px; font-size: .78rem; margin-bottom: 6px; }
+  details.sec { border-top: 1px solid var(--line); }
+  details.sec summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--gold); list-style: none; }
+  details.sec summary::-webkit-details-marker { display: none; }
+  details.sec summary::before { content: '▸ '; color: var(--red); } details.sec[open] summary::before { content: '▾ '; }
+  .secb { padding: 0 0 10px; font-size: .88rem; }
+  table.t { width: 100%; border-collapse: collapse; font-size: .82rem; margin: 6px 0; table-layout: auto; }
+  table.t th, table.t td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: normal; word-break: normal; }
+  table.t th:first-child, table.t td:first-child { text-align: left; width: auto; color: var(--muted); }
+  table.t tr.sub td { font-size: .78rem; text-align: left; border-bottom: 1px solid var(--line); color: var(--text); }
+  table.t.small td, table.t.small th { font-size: .76rem; }
+  .ins { color: var(--gold); font-size: .75rem; white-space: nowrap; } .n { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+  .rG { color: var(--green); } .rM { color: var(--bad); } .rB { color: var(--gold); }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 4px 0; }
+  .grid3 input, .mform input, .mform select { width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 16px; }
+  .lbls span { color: var(--muted); font-size: .72rem; }
+  .mini { border: 1px solid var(--gold-d); background: transparent; color: var(--gold); border-radius: 8px; padding: 6px 10px; font-size: .85rem; margin: 4px 0; }
+  .gl { margin-top: 8px; } .tm { margin-bottom: 10px; }
+  .hist { display: flex; align-items: flex-end; gap: 2px; height: 70px; margin: 8px 0 2px; }
+  .hist div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  .hist i { display: block; width: 100%; background: linear-gradient(180deg, var(--gold), var(--gold-d)); border-radius: 3px 3px 0 0; min-height: 2px; }
+  .hist span { font-size: .62rem; color: var(--muted); }
+  ul.strat { padding-left: 18px; margin: 4px 0; } ul.strat li { margin-bottom: 6px; }
+  .cardnote { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #2a0f15; border-left: 3px solid var(--red); font-size: .8rem; }
+  .mform .grid3 label, .mform label { margin-top: 6px; }
   @media (min-width: 760px) {
     .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .chartbox { height: 340px; }
@@ -80,6 +118,9 @@
     Bu araç yalnızca eğitim ve analiz amaçlıdır.
   </div>
 
+  <nav class="tabs" id="tabs"><button data-t="tabBacktest" class="on">Backtest</button><button data-t="tabWeek">Bu hafta</button></nav>
+
+  <div id="tabBacktest">
   <section class="card">
     <h2>Ortak ayarlar</h2>
     <label>Ligler</label>
@@ -117,6 +158,41 @@
       Oranı/Elo'su/formu eksik maçlar atlanır; oynanmamış maçlar backtest dışında kalır.
     </div>
   </section>
+  </div>
+
+  <div id="tabWeek" class="hide">
+    <section class="card">
+      <h2>Bu hafta · maç analiz kartları</h2>
+      <div id="weekInfo" class="muted">Sekme açıldığında yüklenir.</div>
+      <div class="row"><label for="weekLeague">Lig</label><select id="weekLeague"></select></div>
+      <div class="tiny">Kartlar bilgi verir; bahis önerisi içermez. Bir maça dokunarak kartını açın.</div>
+    </section>
+    <div id="manualCards"></div>
+    <div id="weekList"></div>
+    <details class="card mform" id="manual">
+      <summary style="cursor:pointer;color:var(--gold);font-weight:700">Elle maç ve oran gir</summary>
+      <div class="tiny">Listede olmayan bir maç (örn. Galatasaray – Alanyaspor) için takımları ve bahisçide gördüğünüz oranları girin. Boş bırakılan oranlar "oran yok" olarak gösterilir.</div>
+      <div class="grid row">
+        <div><label for="mDiv">Lig</label><select id="mDiv"></select></div>
+        <div><label for="mDate">Tarih</label><input id="mDate" type="date"></div>
+      </div>
+      <div class="grid row">
+        <div><label for="mHome">Ev sahibi</label><input id="mHome" list="mTeams" autocomplete="off" placeholder="Galatasaray"></div>
+        <div><label for="mAway">Deplasman</label><input id="mAway" list="mTeams" autocomplete="off" placeholder="Alanyaspor"></div>
+      </div>
+      <datalist id="mTeams"></datalist>
+      <label class="row">Bet365 1 / X / 2</label>
+      <div class="grid3"><input id="mH" inputmode="decimal" placeholder="1"><input id="mD" inputmode="decimal" placeholder="X"><input id="mA" inputmode="decimal" placeholder="2"></div>
+      <label>Maksimum 1 / X / 2 (isteğe bağlı)</label>
+      <div class="grid3"><input id="mxH" inputmode="decimal" placeholder="1"><input id="mxD" inputmode="decimal" placeholder="X"><input id="mxA" inputmode="decimal" placeholder="2"></div>
+      <label>Bet365 Üst 2.5 / Alt 2.5 (isteğe bağlı)</label>
+      <div class="grid3"><input id="mO" inputmode="decimal" placeholder="Üst"><input id="mU" inputmode="decimal" placeholder="Alt"><input id="mTime" placeholder="saat (ops.)"></div>
+      <label>Asya handikapı: ev çizgisi / ev oranı / dep. oranı (isteğe bağlı)</label>
+      <div class="grid3"><input id="mAh" inputmode="decimal" placeholder="örn. -1.25"><input id="mAhH" inputmode="decimal" placeholder="ev"><input id="mAhA" inputmode="decimal" placeholder="dep."></div>
+      <button class="btn row" id="mGo">Kartı oluştur</button>
+      <div class="status" id="mMsg"></div>
+    </details>
+  </div>
 
   <footer>
     Geçmiş sonuçlar gelecek getiriyi garanti etmez; bahisçi marjı uzun vadede genelde kaybettirir.<br>
@@ -127,10 +203,11 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script src="strategies.js"></script>
 <script src="backtest.js"></script>
+<script src="analysis.js"></script>
 <script>
 (function () {
   'use strict';
-  const LEAGUES = {
+  const LEAGUES = window.LEAGUES = {
     E0: 'İngiltere Premier', E1: 'İngiltere Championship', E2: 'İngiltere League 1', E3: 'İngiltere League 2', EC: 'İngiltere National',
     SC0: 'İskoçya Premiership', SC1: 'İskoçya Champ.', SC2: 'İskoçya L1', SC3: 'İskoçya L2',
     D1: 'Bundesliga', D2: '2. Bundesliga', I1: 'Serie A', I2: 'Serie B', SP1: 'La Liga', SP2: 'La Liga 2',
@@ -195,7 +272,7 @@
     const st = $('status');
     try {
       st.textContent = 'Veri indiriliyor…';
-      const res = await fetch('data/matches.csv', { cache: 'force-cache' });
+      const res = await fetch('data/matches.csv');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       let text;
       if (res.body && res.body.getReader) {
@@ -216,10 +293,39 @@
       st.textContent = `${MATCHES.length.toLocaleString('tr-TR')} maç yüklendi · son tarih ${MATCHES[MATCHES.length - 1].date}` +
         (unplayed ? ` · ${unplayed} oynanmamış maç backtest dışı` : '');
       $('run').disabled = false; $('run').textContent = 'Backtest çalıştır';
+      return MATCHES;
     } catch (e) {
       st.textContent = 'Veri yüklenemedi: ' + e.message;
       $('run').textContent = 'Veri yok';
+      throw e;
     }
+  }
+
+  // ---------- tabs ----------
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...$('tabs').children].forEach((x) => x.classList.toggle('on', x === b));
+    ['tabBacktest', 'tabWeek'].forEach((id) => $(id).classList.toggle('hide', id !== b.dataset.t));
+    if (b.dataset.t === 'tabWeek' && window.Week) window.Week.start();
+    if (location.hash !== '#' + b.dataset.t) history.replaceState(null, '', '#' + b.dataset.t);
+  });
+
+  // Tooltip: one item per series = that series' point nearest in x (series have different dates)
+  function registerNearestPerSeries() {
+    if (!window.Chart || Chart.Interaction.modes.nearestPerSeries) return;
+    Chart.Interaction.modes.nearestPerSeries = function (chart, e) {
+      const pos = Chart.helpers.getRelativePosition(e, chart), items = [];
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (!meta.visible || ds.isBaseline || !meta.data.length) return;
+        const first = meta.data[0].x, last = meta.data[meta.data.length - 1].x;
+        if (pos.x < first - 4 || pos.x > last + 4) return;   // pointer outside this series' date range (e.g. bankroll already busted)
+        let best = -1, bd = Infinity;
+        meta.data.forEach((el, i) => { const d = Math.abs(el.x - pos.x); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0) items.push({ element: meta.data[best], datasetIndex: di, index: best });
+      });
+      return items;
+    };
   }
 
   function initFilters() {
@@ -294,32 +400,37 @@
       label: `${r.name}: ${r.out.label}`, borderColor: r.color, backgroundColor: r.color + '22', borderWidth: 1.6, pointRadius: 0, tension: 0, fill: false,
       data: B.downsample(r.out.curve, 700).map((p) => ({ x: t(p.date), y: Math.round(p.bank * 100) / 100 })),
     }));
-    datasets.push({ label: 'Başlangıç kasası', borderColor: '#6b6259', borderDash: [4, 4], borderWidth: 1, pointRadius: 0,
+    datasets.push({ label: 'Başlangıç kasası', isBaseline: true, borderColor: '#6b6259', borderDash: [4, 4], borderWidth: 1, pointRadius: 0,
       data: datasets.length && datasets[0].data.length ? [{ x: Math.min(...datasets.map((d) => d.data[0].x)), y: common.bankroll },
         { x: Math.max(...datasets.map((d) => d.data[d.data.length - 1].x)), y: common.bankroll }] : [] });
     const xs = datasets.flatMap((d) => d.data.map((p) => p.x));
     const xMin = xs.length ? Math.min(...xs) : undefined, xMax = xs.length ? Math.max(...xs) : undefined;
     if (chart) chart.destroy();
     if (!window.Chart) { $('status').textContent += ' · grafik kütüphanesi yüklenemedi'; return; }
+    registerNearestPerSeries();
     chart = new Chart($('chart'), {
       type: 'line', data: { datasets },
       options: {
         responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
-        interaction: { mode: 'nearest', intersect: false },
+        interaction: { mode: 'nearestPerSeries', intersect: false },
         scales: {
           x: { type: 'linear', min: xMin, max: xMax, ticks: { color: '#a39a90', maxTicksLimit: 6, callback: (v) => new Date(v).toISOString().slice(0, 7) }, grid: { color: '#2e273155' } },
           y: { ticks: { color: '#a39a90' }, grid: { color: '#2e273155' } },
         },
         plugins: {
           legend: { labels: { color: '#f1ece4', boxWidth: 12, font: { size: 11 } } },
-          tooltip: { callbacks: { title: (it) => new Date(it[0].parsed.x).toISOString().slice(0, 10), label: (it) => `${it.dataset.label}: ${money(it.parsed.y)}` } },
+          tooltip: { callbacks: { title: () => '', label: (it) => `${it.dataset.label}: ${money(it.parsed.y)} (${new Date(it.parsed.x).toISOString().slice(0, 10)})` } },
         },
       },
     });
   }
 
-  load();
+  window.APP = { ready: load() };
+  window.APP.ready.catch(() => {});
+  if (location.hash === '#tabWeek') document.querySelector('#tabs [data-t="tabWeek"]').click();
 })();
 </script>
+<script src="week.js"></script>
+<script>if (location.hash === '#tabWeek' && window.Week) window.Week.start();</script>
 </body>
 </html>

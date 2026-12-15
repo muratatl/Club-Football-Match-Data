@@ -32,6 +32,7 @@ COLUMNS = [
     ('B365H', 'OddHome'), ('B365D', 'OddDraw'), ('B365A', 'OddAway'),
     ('MaxH', 'MaxHome'), ('MaxD', 'MaxDraw'), ('MaxA', 'MaxAway'),
     ('B365O', 'Over25'), ('B365U', 'Under25'), ('MaxO', 'MaxOver25'), ('MaxU', 'MaxUnder25'),
+    ('HC', 'HomeCorners'), ('AC', 'AwayCorners'), ('AHh', 'HandiSize'),
 ]
 NUMERIC = {c for c, _ in COLUMNS[4:]}
 ROUND0 = {'HElo', 'AElo'}  # Elo rounded to whole points: smaller file, no effect on threshold rules

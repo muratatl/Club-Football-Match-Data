@@ -116,7 +116,37 @@
     return s.decide(preMatchView(match), Object.assign(defaultParams(key), params || {}), odds);
   }
 
-  const api = { STRATEGIES, decide, defaultParams, preMatchView };
+  const PICK = { H: 'ev sahibi (1)', D: 'beraberlik (X)', A: 'deplasman (2)', O: 'Üst 2.5', U: 'Alt 2.5' };
+  const fmt = (x) => (isNum(x) ? x.toFixed(2) : '—');
+
+  // Same decision as decide(), plus a short, neutral explanation of why.
+  function explain(key, match, params, odds) {
+    const p = Object.assign(defaultParams(key), params || {});
+    const d = decide(key, match, p, odds);
+    const m = preMatchView(match);
+    let why;
+    if (d.skip === 'odds') why = 'Gerekli oran yok; kural uygulanamıyor.';
+    else if (d.skip === 'elo') why = 'Takımlardan birinin Elo değeri yok; kural uygulanamıyor.';
+    else if (d.skip === 'form') why = 'Form verisi yok; kural uygulanamıyor.';
+    else if (key === 'home') why = `Kural her maçta ev sahibini seçer (oran ${fmt(odds.H)}).`;
+    else if (key === 'draw') why = `Kural her maçta beraberliği seçer (oran ${fmt(odds.D)}).`;
+    else if (key === 'favorite') why = `En düşük 1X2 oranı ${PICK[d.pick]}: ${fmt(odds[d.pick])}.`;
+    else if (key === 'over25') why = `Kural her maçta Üst 2.5'i seçer (oran ${fmt(odds.O)}).`;
+    else if (key === 'under25') why = `Kural her maçta Alt 2.5'i seçer (oran ${fmt(odds.U)}).`;
+    else if (key === 'ouFavorite') why = `Alt/Üst'te düşük oranlı taraf ${PICK[d.pick]} (${fmt(odds[d.pick])}).`;
+    else if (key === 'elo') {
+      const diff = m.hElo + (p.homeAdv || 0) - m.aElo;
+      why = `Elo farkı ${diff >= 0 ? '+' : ''}${diff.toFixed(0)} (ev avantajı eklentisi ${p.homeAdv}), eşik ±${p.threshold}: ` +
+        (d.bet ? `koşul sağlanıyor → ${PICK[d.pick]}.` : 'eşiğe ulaşmıyor.');
+    } else if (key === 'form') {
+      const w = p.window === 3 ? 3 : 5, fh = w === 3 ? m.f3h : m.f5h, fa = w === 3 ? m.f3a : m.f5a;
+      why = `Son ${w} maç puanı ${fh}–${fa} (fark ${fh - fa >= 0 ? '+' : ''}${fh - fa}), eşik ±${p.threshold}: ` +
+        (d.bet ? `koşul sağlanıyor → ${PICK[d.pick]}.` : 'eşiğe ulaşmıyor.');
+    }
+    return Object.assign({ reason: why, label: STRATEGIES[key].label, market: STRATEGIES[key].market, params: p }, d);
+  }
+
+  const api = { STRATEGIES, decide, explain, defaultParams, preMatchView, PICK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Strategies = api;
 })(typeof self !== 'undefined' ? self : this);
