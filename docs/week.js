@@ -238,11 +238,12 @@
       slot.innerHTML = '<div class="muted pad">Hesaplanıyor…</div>';
       setTimeout(() => {
         let c;
-        try { c = A.card(IX, fx, { corner: st.corner, goalLines: st.goalLines, eloComputedAfter: UP && UP.elo_computed_after }); }
+        try { c = A.card(IX, fx, { corner: st.corner, goalLines: st.goalLines, eloComputedAfter: UP && UP.elo_computed_after, simMethod: simMethod() }); }
         catch (e) { slot.innerHTML = `<div class="mcard"><span class="neg">Kart hesaplanamadı: ${esc(e.message)}</span><div class="cardnote">${NOTE}</div></div>`; return; }
         if (c.error) { slot.innerHTML = `<div class="mcard"><span class="neg">${esc(c.error)}</span><div class="cardnote">${NOTE}</div></div>`; return; }
         slot.innerHTML = renderCard(c, st);
         bindInputs(slot, st, draw);
+        bindSimilar(slot, c);
         bindMovement(slot, fx);
       }, 10);
     };
@@ -261,6 +262,22 @@
     slot.querySelector('.gAdd').onclick = () => {
       st.goalLines = [...slot.querySelectorAll('.glrow')].map((r) => ({ line: num(r.querySelector('.gL').value), over: num(r.querySelector('.gO').value), under: num(r.querySelector('.gU').value) }));
       st.goalLines.push({ line: 0.5, over: null, under: null }); redraw();
+    };
+  }
+
+  // chosen "Benzer oran" method: kept while the page is open; every page load starts with nearest 100
+  let SIM = null;
+  const simMethod = () => SIM || A.DEFAULT_SIM;
+  function bindSimilar(slot, c) {
+    const box = slot.querySelector('.sumslot'); if (!box) return;
+    box.onchange = (e) => {
+      if (!e.target.classList.contains('simSel')) return;
+      SIM = e.target.value;
+      box.style.opacity = '.5';
+      setTimeout(() => {
+        c.summary = A.summary(IX, c.fixture, c.historyN, SIM);   // same cut-off: only matches before the fixture date
+        box.innerHTML = renderSummary(c); box.style.opacity = '';
+      }, 10);
     };
   }
 
@@ -285,7 +302,7 @@
     const has1x2 = !!(c.m1x2.b365 || c.m1x2.max);
     const hasOU = !!(c.ou.market.b365 || c.ou.market.max);
     return `<div class="mcard">${head}
-      ${renderSummary(c)}
+      <div class="sumslot">${renderSummary(c)}</div>
       ${fx.open ? `<div class="mvslot">${renderMovement(fx)}</div>` : ''}
       <div class="dethead">Ayrıntılar (dokunarak açın)</div>
       ${has1x2 ? sec('1X2 oranları ve oranlara göre şans', s1x2(c)) : ''}
@@ -317,6 +334,54 @@
   const weak = (x) => (x.n < A.MIN_N ? ' <span class="ins">(az maç var, güvenilir sayılmaz)</span>' : '');
   const teamOf = (s, o) => (o === 'H' ? s.home : s.away);
 
+  // ---- "similar home odd" block + half-time/full-time distribution ----
+  const simSelect = (cur) => `<label class="simlab">Benzer oran: <select class="simSel">${Object.entries(A.SIM_METHODS)
+    .map(([k, m]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>`;
+  const range = (a, b) => (Math.abs(a - b) < 1e-9 ? `tam ${O(a)}` : `${O(a)} ile ${O(b)} arasında`);
+  function simRows(sim, L) {
+    return [
+      [`Bu sezon ${esc(loc(L))}`, sim.season],
+      [`Son 3 sezon (${sim.last3.from} – ${sim.last3.to}) ${esc(loc(L))}`, sim.last3],
+      [`Tüm liglerde (${esc(L)} dahil, 2000'den bu yana)`, sim.all],
+    ];
+  }
+  function renderSimilar(sim, L) {
+    const near = !!sim.target;
+    const head = near
+      ? `Ev sahibi oranı bu maçtakine (${O(sim.x)}) en yakın ${N(sim.target)} geçmiş maçta ne oldu?`
+      : `Ev sahibi oranı ${range(sim.lo, sim.hi)} olan geçmiş maçlarda ne oldu?`;
+    const sub = (x) => {
+      if (!near || !x.n) return '';
+      const r = `oranı ${range(x.min, x.max)} olan`;
+      return x.n < sim.target ? ` <span class="tiny">(${r} ${N(x.n)} maç; ${N(sim.target)} maç istendi, bu grupta yalnızca ${N(x.n)} maç var)</span>`
+        : ` <span class="tiny">(${r} ${N(x.n)} maç)</span>`;
+    };
+    const line = ([label, x]) => { const sb = sub(x); return `<li><b>${label}${sb ? '' : ':'}</b>${sb}${sb ? ':' : ''} ${x.n ? outcomeSentence(x) : 'Bu oran aralığında maç yok.'}${x.n ? weak(x) : ''}</li>`; };
+    return `${simSelect(sim.method)}
+      <p>${head}</p>
+      <ul class="sum">${simRows(sim, L).map(line).join('')}</ul>
+      ${renderHtft(sim, L)}`;
+  }
+  function htftSentence(n, r) {
+    const what = `İY ${r.ht} / MS ${r.ft}`;
+    return r.k ? `${N(n)} maçtan ${poss(r.k)} ${what} bitti.` : `${N(n)} maçın hiçbiri ${what} bitmedi.`;
+  }
+  function renderHtft(sim, L) {
+    const block = ([label, x]) => {
+      const h = x.htft;
+      const meta = `İY/MS bilinen ${N(h.n)} maç${h.skipped ? `; ilk yarı sonucu olmayan ${N(h.skipped)} maç hesaba katılmadı` : ''}`;
+      if (!h.n) return `<div class="htft"><div><b>${label}</b> <span class="tiny">(${meta})</span></div><div class="muted">İlk yarı sonucu bilinen maç yok.</div></div>`;
+      const top = h.top.map((k) => h.rows.find((r) => r.key === k));
+      const rest = h.rows.filter((r) => !h.top.includes(r.key)).sort((a, b) => b.k - a.k || a.order - b.order);
+      return `<div class="htft"><div><b>${label}</b> <span class="tiny">(${meta})</span>${h.n < A.MIN_N ? ' <span class="ins">(az maç var, güvenilir sayılmaz)</span>' : ''}</div>
+        <ol class="htop">${top.map((r) => `<li><b>${esc(htftSentence(h.n, r))}</b></li>`).join('')}</ol>
+        <div class="hrest">${rest.map((r) => esc(htftSentence(h.n, r))).join(' ')}</div></div>`;
+    };
+    return `<p>Aynı maçlarda ilk yarı / maç sonu (İY/MS) dağılımı <span class="tiny">(1 ev sahibi, 0 beraberlik, 2 deplasman)</span>:</p>
+      ${simRows(sim, L).map(block).join('')}
+      <div class="tiny">İY/MS oranı verisi yok; bu bölümde kâr/zarar hesaplanmadı, yalnızca geçmişte ne sıklıkla olduğu sayıldı.</div>`;
+  }
+
   function renderSummary(c) {
     const s = c.summary, fx = c.fixture, L = LEAGUES[s.div] || s.div;
     const lines = [];
@@ -328,14 +393,8 @@
       lines.push(`<p>${f === 'D' ? `Bahisçilerin oranlarına göre maçın berabere bitme şansı yaklaşık <b>${p}</b>, en olası sonuç bu.`
         : `Bahisçilerin oranlarına göre ${esc(gen(teamOf(s, f)))} kazanma şansı yaklaşık <b>${p}</b>.`}</p>`);
       const sim = s.similar;
-      const line = (label, x) => `<li><b>${label}:</b> ${x.n ? outcomeSentence(x) : 'Bu oran aralığında maç yok.'}${x.n ? weak(x) : ''}</li>`;
-      lines.push(`<p>Ev sahibine bu maçtakine yakın oran (${O(sim.lo)} ile ${O(sim.hi)} arası) verilen geçmiş maçlarda ne oldu?</p>
-        <ul class="sum">
-          ${line(`Bu sezon ${esc(loc(L))}`, sim.season)}
-          ${line(`Son 3 sezon (${sim.last3.from} – ${sim.last3.to}) ${esc(loc(L))}`, sim.last3)}
-          ${line(`Tüm liglerde (${esc(L)} dahil, 2000'den bu yana)`, sim.all)}
-        </ul>
-        <div class="tiny">${esc(L)} ${s.seasonInfo.label} sezonunda bu maça kadar toplam ${N(s.seasonInfo.n)} maç oynandı${s.seasonInfo.lastDate ? ` (son maç: ${esc(trDate(s.seasonInfo.lastDate))})` : ''}.</div>`);
+      lines.push(renderSimilar(sim, L));
+      lines.push(`        <div class="tiny">${esc(L)} ${s.seasonInfo.label} sezonunda bu maça kadar toplam ${N(s.seasonInfo.n)} maç oynandı${s.seasonInfo.lastDate ? ` (son maç: ${esc(trDate(s.seasonInfo.lastDate))})` : ''}.</div>`);
     }
     if (s.elo && !s.elo.reason) {
       const e = s.elo, lo = Math.round(e.lo), hi = Math.round(e.hi);
@@ -487,5 +546,5 @@
       <div class="tiny">Varsayılan parametreler ve Bet365 oranlarıyla. Bu yalnızca kuralın mekanik çıktısıdır; kuralların geçmiş sonuçları Backtest sekmesinde görülebilir.</div>`;
   }
 
-  window.Week = { start, _text: { poss, possAcc, possLoc, gen, loc, trDate, outcomeSentence, renderSummary } };
+  window.Week = { start, _text: { renderSimilar, renderHtft, htftSentence, poss, possAcc, possLoc, gen, loc, trDate, outcomeSentence, renderSummary } };
 })();

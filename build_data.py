@@ -33,8 +33,10 @@ COLUMNS = [
     ('MaxH', 'MaxHome'), ('MaxD', 'MaxDraw'), ('MaxA', 'MaxAway'),
     ('B365O', 'Over25'), ('B365U', 'Under25'), ('MaxO', 'MaxOver25'), ('MaxU', 'MaxUnder25'),
     ('HC', 'HomeCorners'), ('AC', 'AwayCorners'), ('AHh', 'HandiSize'),
+    ('HTR', 'HTResult'),  # half-time result H/D/A, blank when unknown
 ]
-NUMERIC = {c for c, _ in COLUMNS[4:]}
+NUMERIC = {c for c, _ in COLUMNS[4:]} - {'HTR'}
+RESULT = {'H', 'D', 'A'}
 ROUND0 = {'HElo', 'AElo'}  # Elo rounded to whole points: smaller file, no effect on threshold rules
 THREE_LETTER = re.compile(r'^[A-Z]{3}$')
 
@@ -64,8 +66,11 @@ def main(src=None, out=None):
             div = (r.get('Division') or '').strip()
             if not div or THREE_LETTER.match(div):
                 continue
-            rows.append([compact(r[s], 0 if c in ROUND0 else 2) if c in NUMERIC else r[s].strip()
-                         for c, s in COLUMNS])
+            row = [compact(r[s], 0 if c in ROUND0 else 2) if c in NUMERIC else r[s].strip()
+                   for c, s in COLUMNS]
+            if row[-1] not in RESULT:
+                row[-1] = ''
+            rows.append(row)
     rows.sort(key=lambda r: r[1])  # stable: keeps source order within a day
     with open(out, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f, lineterminator='\n')

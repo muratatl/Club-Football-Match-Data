@@ -41,7 +41,7 @@ test('summary: plain language, no jargon, warnings', { skip: !fs.existsSync(path
   const ix = A.createIndex(B.parseCSV(fs.readFileSync(path.join(__dirname, '../docs/data/matches.csv'), 'utf8')));
   const fx = { div: 'T1', date: '2026-12-19', home: 'Galatasaray', away: 'Alanyaspor',
     odds: { b365: { H: 1.17, D: 6.5, A: 10, O: 1.55, U: 2.4 } }, elo: { home: 1699, away: 1346, date: '2026-12-15' } };
-  const c = A.card(ix, fx, {});
+  const c = A.card(ix, fx, { simMethod: 'pct10' });
   const html = T.renderSummary(c), txt = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   assert.match(txt, /Galatasaray - Alanyaspor \| Oranlar: 1\.17 - 6\.50 - 10\.00/);
   assert.match(txt, /Galatasaray'ın kazanma şansı yaklaşık %77/);
@@ -56,4 +56,41 @@ test('summary: plain language, no jargon, warnings', { skip: !fs.existsSync(path
   assert.match(txt, /ClubElo'dan alınmamıştır/);
   assert.doesNotMatch(txt, /marj|marjsız|puan farkı|≥|oyna(?!n)/i);
   console.log('  ' + txt);
+});
+
+const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ ([:.,])/g, '$1');
+
+test('HT/FT sentences: whole numbers, zero case', () => {
+  assert.equal(T.htftSentence(47, { ht: '1', ft: '1', k: 21 }), "47 maçtan 21'i İY 1 / MS 1 bitti.");
+  assert.equal(T.htftSentence(47, { ht: '0', ft: '2', k: 6 }), "47 maçtan 6'sı İY 0 / MS 2 bitti.");
+  assert.equal(T.htftSentence(47, { ht: '2', ft: '1', k: 0 }), '47 maçın hiçbiri İY 2 / MS 1 bitmedi.');
+});
+
+test('summary: similar-odds method in the heading, counts per row, HT/FT block', { skip: !fs.existsSync(path.join(__dirname, '../docs/data/matches.csv')) }, () => {
+  const ix = A.createIndex(B.parseCSV(fs.readFileSync(path.join(__dirname, '../docs/data/matches.csv'), 'utf8')));
+  const fx = { div: 'T1', date: '2026-12-19', home: 'Galatasaray', away: 'Alanyaspor',
+    odds: { b365: { H: 1.17, D: 6.5, A: 10 } }, elo: { home: 1699, away: 1346, date: '2026-12-15' } };
+  const c = A.card(ix, fx, {});                       // default: nearest 100
+  assert.equal(c.summary.similar.method, 'near100');
+  let txt = plain(T.renderSummary(c));
+  assert.match(txt, /en yakın 100 geçmiş maçta ne oldu/);
+  assert.match(txt, /Bu sezon Süper Lig'de \(oranı 1\.12 ile 2\.75 arasında olan 100 maç\): 100 maçın/);
+  assert.match(txt, /Tüm liglerde .*\(oranı tam 1\.17 olan 100 maç\)/);
+  assert.match(txt, /100 maçtan 41'i İY 1 \/ MS 1 bitti\./);
+  assert.match(txt, /İY\/MS oranı verisi yok/);
+  assert.match(txt, /Benzer oran:/);
+  assert.equal((txt.match(/İY \d \/ MS \d (bitti|bitmedi)/g) || []).length, 27);   // 9 per group, 3 groups
+  assert.doesNotMatch(txt, /oyna(?!n)|değerli bahis/i);
+
+  c.summary = A.summary(ix, fx, c.historyN, 'abs02');
+  txt = plain(T.renderSummary(c));
+  assert.match(txt, /Ev sahibi oranı 1\.15 ile 1\.19 arasında olan geçmiş maçlarda ne oldu\?/);
+  assert.match(txt, /Bu sezon Süper Lig'de: 4 maçın/);
+  assert.match(txt, /\(az maç var, güvenilir sayılmaz\)/);
+  assert.match(txt, /ilk yarı sonucu olmayan 1 maç hesaba katılmadı/);   // all leagues, ±0.02
+
+  c.summary = A.summary(ix, fx, c.historyN, 'exact');
+  txt = plain(T.renderSummary(c));
+  assert.match(txt, /Ev sahibi oranı tam 1\.17 olan geçmiş maçlarda/);
+  assert.match(txt, /Bu sezon Süper Lig'de: Bu oran aralığında maç yok/);
 });
