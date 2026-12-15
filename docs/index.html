@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b0c">
+<title>Bahis Backtest Simülatörü</title>
+<style>
+  :root {
+    --bg: #0d0b0c; --card: #17131a; --card2: #1f1a22; --line: #2e2731;
+    --text: #f1ece4; --muted: #a39a90; --red: #d7263d; --red-d: #8f1526;
+    --gold: #e8b04b; --gold-d: #a87c2a; --green: #4cc38a; --bad: #ff5d6c;
+    --a: #e8b04b; --b: #d7263d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 980px; margin: 0 auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  header { padding: 6px 2px 10px; }
+  h1 { font-size: 1.25rem; margin: 0; letter-spacing: .2px; }
+  h1 span { color: var(--gold); }
+  .sub { color: var(--muted); font-size: .85rem; margin-top: 2px; }
+  .warn { border: 1px solid var(--red-d); background: linear-gradient(180deg, #2a0f15, #1c0c10);
+    border-left: 4px solid var(--red); border-radius: 10px; padding: 10px 12px; margin: 8px 0 12px; font-size: .9rem; }
+  .warn b { color: var(--gold); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .card h2 { font-size: .95rem; margin: 0 0 10px; color: var(--gold); text-transform: uppercase; letter-spacing: .6px; }
+  .card h2 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 0 0 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid > div { min-width: 0; }
+  select, input[type=number] { width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px; font-size: 16px; appearance: none; -webkit-appearance: none; }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+  select:focus, input:focus { outline: 2px solid var(--gold-d); }
+  .seg { display: flex; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 8px 6px; border-radius: 8px; font-size: .9rem; }
+  .seg button.on { background: var(--red); color: #fff; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--line); background: var(--card2); color: var(--muted); border-radius: 999px;
+    padding: 6px 10px; font-size: .82rem; cursor: pointer; user-select: none; }
+  .chip.on { border-color: var(--gold); color: var(--bg); background: var(--gold); font-weight: 600; }
+  .chip.all { border-style: dashed; }
+  .row { margin-top: 10px; }
+  .params:empty { display: none; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--text); margin: 0; }
+  .toggle input { width: 20px; height: 20px; accent-color: var(--red); }
+  .btn { width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 1rem; font-weight: 700; letter-spacing: .3px;
+    background: linear-gradient(180deg, var(--red), var(--red-d)); color: #fff; box-shadow: 0 0 0 1px #ff6b7c33 inset; }
+  .btn:disabled { opacity: .5; }
+  .status { color: var(--muted); font-size: .85rem; text-align: center; margin: 8px 0 12px; min-height: 1.2em; }
+  .chartbox { position: relative; height: 260px; }
+  .tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; table-layout: fixed; }
+  th, td { padding: 7px 5px; border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; }
+  th:first-child, td:first-child { width: 38%; }
+  thead th small { display: block; color: var(--muted); font-weight: 400; font-size: .75rem; line-height: 1.25; margin-top: 2px; }
+  th:first-child, td:first-child { text-align: left; color: var(--muted); white-space: normal; }
+  thead th { color: var(--gold); font-weight: 600; }
+  .pos { color: var(--green); } .neg { color: var(--bad); }
+  .note { color: var(--muted); font-size: .8rem; margin-top: 8px; }
+  .hide { display: none !important; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 16px; }
+  .tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 8px 0; background: var(--bg); }
+  .tabs button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 10px; padding: 10px; font-size: .95rem; font-weight: 600; }
+  .tabs button.on { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+  .muted { color: var(--muted); } .pad { padding: 10px 2px; } .tiny { color: var(--muted); font-size: .76rem; margin-top: 4px; }
+  .warnline { border-left: 3px solid var(--gold); padding: 6px 8px; margin: 8px 0; background: #241c10; font-size: .85rem; border-radius: 6px; }
+  .dayhead { color: var(--gold); font-weight: 700; font-size: .85rem; margin: 12px 2px 6px; }
+  .fx { margin-bottom: 8px; }
+  .fxbtn { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+  .fxt { color: var(--muted); font-size: .78rem; } .fxn { font-weight: 700; } .fxo { color: var(--gold); font-size: .85rem; }
+  .mcard { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 12px; padding: 12px; margin-top: 6px; }
+  .mhead { margin-bottom: 8px; } .mleague { color: var(--muted); font-size: .8rem; } .mteams { font-size: 1.15rem; font-weight: 800; margin: 2px 0; }
+  .mteams span { color: var(--red); } .mmeta { font-size: .85rem; }
+  .tag { background: var(--red-d); color: #fff; border-radius: 6px; padding: 1px 6px; font-size: .75rem; }
+  .tag2 { display: inline-block; border: 1px dashed var(--gold); color: var(--gold); border-radius: 6px; padding: 2px 6px; font-size: .78rem; margin-bottom: 6px; }
+  details.sec { border-top: 1px solid var(--line); }
+  details.sec summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--gold); list-style: none; }
+  details.sec summary::-webkit-details-marker { display: none; }
+  details.sec summary::before { content: '▸ '; color: var(--red); } details.sec[open] summary::before { content: '▾ '; }
+  .secb { padding: 0 0 10px; font-size: .88rem; }
+  table.t { width: 100%; border-collapse: collapse; font-size: .82rem; margin: 6px 0; table-layout: auto; }
+  table.t th, table.t td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: normal; word-break: normal; }
+  table.t th:first-child, table.t td:first-child { text-align: left; width: auto; color: var(--muted); }
+  table.t tr.sub td { font-size: .78rem; text-align: left; border-bottom: 1px solid var(--line); color: var(--text); }
+  table.t.small td, table.t.small th { font-size: .76rem; }
+  .ins { color: var(--gold); font-size: .75rem; white-space: nowrap; } .n { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+  .rG { color: var(--green); } .rM { color: var(--bad); } .rB { color: var(--gold); }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 4px 0; }
+  .grid3 input, .mform input, .mform select { width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 16px; }
+  .lbls span { color: var(--muted); font-size: .72rem; }
+  .mini { border: 1px solid var(--gold-d); background: transparent; color: var(--gold); border-radius: 8px; padding: 6px 10px; font-size: .85rem; margin: 4px 0; }
+  .gl { margin-top: 8px; } .tm { margin-bottom: 10px; }
+  .hist { display: flex; align-items: flex-end; gap: 2px; height: 70px; margin: 8px 0 2px; }
+  .hist div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  .hist i { display: block; width: 100%; background: linear-gradient(180deg, var(--gold), var(--gold-d)); border-radius: 3px 3px 0 0; min-height: 2px; }
+  .hist span { font-size: .62rem; color: var(--muted); }
+  ul.strat { padding-left: 18px; margin: 4px 0; } ul.strat li { margin-bottom: 6px; }
+  .cardnote { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #2a0f15; border-left: 3px solid var(--red); font-size: .8rem; }
+  .mform .grid3 label, .mform label { margin-top: 6px; }
+  @media (min-width: 760px) {
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .chartbox { height: 340px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>⚽ Bahis <span>Backtest</span> Simülatörü</h1>
+    <div class="sub">Club Football Match Data · 2000/01 → 2026/27 · tarayıcıda hesaplanır</div>
+  </header>
+
+  <div class="warn" role="note">
+    <b>Uyarı:</b> Geçmiş sonuçlar gelecek getiriyi garanti etmez; bahisçi marjı uzun vadede genelde kaybettirir.
+    Bu araç yalnızca eğitim ve analiz amaçlıdır.
+  </div>
+
+  <nav class="tabs" id="tabs"><button data-t="tabBacktest" class="on">Backtest</button><button data-t="tabWeek">Bu hafta</button></nav>
+
+  <div id="tabBacktest">
+  <section class="card">
+    <h2>Ortak ayarlar</h2>
+    <label>Ligler</label>
+    <div class="chips" id="leagues"></div>
+    <div class="grid row">
+      <div><label for="sFrom">Sezon (başlangıç)</label><select id="sFrom"></select></div>
+      <div><label for="sTo">Sezon (bitiş)</label><select id="sTo"></select></div>
+    </div>
+    <div class="grid row">
+      <div><label for="bank">Başlangıç kasası</label><input id="bank" type="number" inputmode="decimal" min="1" step="10" value="1000"></div>
+      <div><label>Oran kaynağı</label><div class="seg" id="source"><button data-v="b365" class="on">Bet365</button><button data-v="max">Maksimum</button></div></div>
+    </div>
+    <div class="grid row">
+      <div><label>Bahis büyüklüğü</label><div class="seg" id="stakeMode"><button data-v="fixed" class="on">Sabit</button><button data-v="percent">Kasa %</button></div></div>
+      <div><label for="stake" id="stakeLbl">Tutar</label><input id="stake" type="number" inputmode="decimal" min="0.01" step="1" value="10"></div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card" id="cardA"></section>
+    <section class="card" id="cardB"></section>
+  </div>
+
+  <button class="btn" id="run" disabled>Veri yükleniyor…</button>
+  <div class="status" id="status"></div>
+
+  <section class="card hide" id="results">
+    <h2>Kasa eğrisi</h2>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+    <h2 style="margin-top:14px">Sonuçlar</h2>
+    <div class="tblwrap"><table id="tbl"></table></div>
+    <div class="note">
+      ROI = kâr / toplam yatırılan. En büyük düşüş: kasa zirvesinden en derin geri çekilme.
+      Kararlar yalnızca maç öncesi bilgiyle (oran, Elo, form) verilir; skor yalnızca bahsi kapatmak için kullanılır.
+      Oranı/Elo'su/formu eksik maçlar atlanır; oynanmamış maçlar backtest dışında kalır.
+    </div>
+  </section>
+  </div>
+
+  <div id="tabWeek" class="hide">
+    <section class="card">
+      <h2>Bu hafta · maç analiz kartları</h2>
+      <div id="weekInfo" class="muted">Sekme açıldığında yüklenir.</div>
+      <div class="row"><label for="weekLeague">Lig</label><select id="weekLeague"></select></div>
+      <div class="tiny">Kartlar bilgi verir; bahis önerisi içermez. Bir maça dokunarak kartını açın.</div>
+    </section>
+    <div id="manualCards"></div>
+    <div id="weekList"></div>
+    <details class="card mform" id="manual">
+      <summary style="cursor:pointer;color:var(--gold);font-weight:700">Elle maç ve oran gir</summary>
+      <div class="tiny">Listede olmayan bir maç (örn. Galatasaray – Alanyaspor) için takımları ve bahisçide gördüğünüz oranları girin. Boş bırakılan oranlar "oran yok" olarak gösterilir.</div>
+      <div class="grid row">
+        <div><label for="mDiv">Lig</label><select id="mDiv"></select></div>
+        <div><label for="mDate">Tarih</label><input id="mDate" type="date"></div>
+      </div>
+      <div class="grid row">
+        <div><label for="mHome">Ev sahibi</label><input id="mHome" list="mTeams" autocomplete="off" placeholder="Galatasaray"></div>
+        <div><label for="mAway">Deplasman</label><input id="mAway" list="mTeams" autocomplete="off" placeholder="Alanyaspor"></div>
+      </div>
+      <datalist id="mTeams"></datalist>
+      <label class="row">Bet365 1 / X / 2</label>
+      <div class="grid3"><input id="mH" inputmode="decimal" placeholder="1"><input id="mD" inputmode="decimal" placeholder="X"><input id="mA" inputmode="decimal" placeholder="2"></div>
+      <label>Maksimum 1 / X / 2 (isteğe bağlı)</label>
+      <div class="grid3"><input id="mxH" inputmode="decimal" placeholder="1"><input id="mxD" inputmode="decimal" placeholder="X"><input id="mxA" inputmode="decimal" placeholder="2"></div>
+      <label>Bet365 Üst 2.5 / Alt 2.5 (isteğe bağlı)</label>
+      <div class="grid3"><input id="mO" inputmode="decimal" placeholder="Üst"><input id="mU" inputmode="decimal" placeholder="Alt"><input id="mTime" placeholder="saat (ops.)"></div>
+      <label>Asya handikapı: ev çizgisi / ev oranı / dep. oranı (isteğe bağlı)</label>
+      <div class="grid3"><input id="mAh" inputmode="decimal" placeholder="örn. -1.25"><input id="mAhH" inputmode="decimal" placeholder="ev"><input id="mAhA" inputmode="decimal" placeholder="dep."></div>
+      <button class="btn row" id="mGo">Kartı oluştur</button>
+      <div class="status" id="mMsg"></div>
+    </details>
+  </div>
+
+  <footer>
+    Geçmiş sonuçlar gelecek getiriyi garanti etmez; bahisçi marjı uzun vadede genelde kaybettirir.<br>
+    Veri: football-data.co.uk, ClubElo (2025-06-15 sonrası Elo hesaplanmıştır).
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="strategies.js"></script>
+<script src="backtest.js"></script>
+<script src="analysis.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LEAGUES = window.LEAGUES = {
+    E0: 'İngiltere Premier', E1: 'İngiltere Championship', E2: 'İngiltere League 1', E3: 'İngiltere League 2', EC: 'İngiltere National',
+    SC0: 'İskoçya Premiership', SC1: 'İskoçya Champ.', SC2: 'İskoçya L1', SC3: 'İskoçya L2',
+    D1: 'Bundesliga', D2: '2. Bundesliga', I1: 'Serie A', I2: 'Serie B', SP1: 'La Liga', SP2: 'La Liga 2',
+    F1: 'Ligue 1', F2: 'Ligue 2', N1: 'Eredivisie', B1: 'Belçika Pro League', P1: 'Portekiz Liga', T1: 'Süper Lig', G1: 'Yunanistan SL',
+  };
+  const $ = (id) => document.getElementById(id);
+  const S = window.Strategies, B = window.Backtest;
+  let MATCHES = [], chart = null;
+  const state = { leagues: new Set(), source: 'b365', stakeMode: 'fixed' };
+
+  // ---------- segmented controls ----------
+  function seg(id, key, onChange) {
+    $(id).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      [...$(id).children].forEach((x) => x.classList.toggle('on', x === b));
+      state[key] = b.dataset.v; onChange && onChange();
+    });
+  }
+  seg('source', 'source');
+  seg('stakeMode', 'stakeMode', () => {
+    const pct = state.stakeMode === 'percent';
+    $('stakeLbl').textContent = pct ? 'Kasanın yüzdesi (%)' : 'Tutar';
+    $('stake').value = pct ? 2 : 10; $('stake').step = pct ? 0.5 : 1;
+  });
+
+  // ---------- strategy cards ----------
+  function buildCard(el, name, color, defMarket, defStrat, optional) {
+    el.innerHTML = `
+      <h2><span class="dot" style="background:${color}"></span>Strateji ${name}</h2>
+      ${optional ? `<label class="toggle row" style="margin:0 0 10px"><input type="checkbox" class="en" checked> Karşılaştırmaya dahil et</label>` : ''}
+      <div class="grid">
+        <div><label>Bahis türü</label><select class="mkt"><option value="1X2">1X2</option><option value="OU">Alt/Üst 2.5</option></select></div>
+        <div><label>Strateji</label><select class="str"></select></div>
+      </div>
+      <div class="grid row params"></div>`;
+    const mkt = el.querySelector('.mkt'), str = el.querySelector('.str'), par = el.querySelector('.params');
+    const fillStr = (sel) => {
+      str.innerHTML = Object.entries(S.STRATEGIES).filter(([, s]) => s.market === mkt.value)
+        .map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+      if (sel) str.value = sel; fillPar();
+    };
+    const fillPar = () => {
+      par.innerHTML = S.STRATEGIES[str.value].params.map((p) => p.options
+        ? `<div><label>${p.label}</label><select data-k="${p.key}">${p.options.map((o) => `<option ${o === p.def ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`
+        : `<div><label>${p.label}</label><input type="number" inputmode="decimal" data-k="${p.key}" value="${p.def}" min="${p.min}" max="${p.max}" step="${p.step}"></div>`).join('');
+    };
+    mkt.value = defMarket; mkt.onchange = () => fillStr(); str.onchange = fillPar; fillStr(defStrat);
+    return {
+      enabled: () => !optional || el.querySelector('.en').checked,
+      get: () => {
+        const params = {};
+        par.querySelectorAll('[data-k]').forEach((i) => { params[i.dataset.k] = +i.value; });
+        return { strategy: str.value, params };
+      },
+    };
+  }
+  const cardA = buildCard($('cardA'), 'A', 'var(--a)', '1X2', 'favorite', false);
+  const cardB = buildCard($('cardB'), 'B', 'var(--b)', '1X2', 'elo', true);
+
+  // ---------- data loading ----------
+  async function load() {
+    const st = $('status');
+    try {
+      st.textContent = 'Veri indiriliyor…';
+      const res = await fetch('data/matches.csv');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      let text;
+      if (res.body && res.body.getReader) {
+        const reader = res.body.getReader(), chunks = []; let n = 0;
+        for (;;) {
+          const { done, value } = await reader.read(); if (done) break;
+          chunks.push(value); n += value.length; st.textContent = `Veri indiriliyor… ${(n / 1e6).toFixed(1)} MB`;
+        }
+        const all = new Uint8Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+        text = new TextDecoder().decode(all);
+      } else text = await res.text();
+      st.textContent = 'Ayrıştırılıyor…';
+      await new Promise((r) => setTimeout(r, 0));
+      MATCHES = B.parseCSV(text).filter((m) => !/^[A-Z]{3}$/.test(m.div));   // 2-letter/digit leagues only
+      MATCHES.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      initFilters();
+      const unplayed = MATCHES.filter((m) => !B.isPlayed(m)).length;
+      st.textContent = `${MATCHES.length.toLocaleString('tr-TR')} maç yüklendi · son tarih ${MATCHES[MATCHES.length - 1].date}` +
+        (unplayed ? ` · ${unplayed} oynanmamış maç backtest dışı` : '');
+      $('run').disabled = false; $('run').textContent = 'Backtest çalıştır';
+      return MATCHES;
+    } catch (e) {
+      st.textContent = 'Veri yüklenemedi: ' + e.message;
+      $('run').textContent = 'Veri yok';
+      throw e;
+    }
+  }
+
+  // ---------- tabs ----------
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...$('tabs').children].forEach((x) => x.classList.toggle('on', x === b));
+    ['tabBacktest', 'tabWeek'].forEach((id) => $(id).classList.toggle('hide', id !== b.dataset.t));
+    if (b.dataset.t === 'tabWeek' && window.Week) window.Week.start();
+    if (location.hash !== '#' + b.dataset.t) history.replaceState(null, '', '#' + b.dataset.t);
+  });
+
+  // Tooltip: one item per series = that series' point nearest in x (series have different dates)
+  function registerNearestPerSeries() {
+    if (!window.Chart || Chart.Interaction.modes.nearestPerSeries) return;
+    Chart.Interaction.modes.nearestPerSeries = function (chart, e) {
+      const pos = Chart.helpers.getRelativePosition(e, chart), items = [];
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (!meta.visible || ds.isBaseline || !meta.data.length) return;
+        const first = meta.data[0].x, last = meta.data[meta.data.length - 1].x;
+        if (pos.x < first - 4 || pos.x > last + 4) return;   // pointer outside this series' date range (e.g. bankroll already busted)
+        let best = -1, bd = Infinity;
+        meta.data.forEach((el, i) => { const d = Math.abs(el.x - pos.x); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0) items.push({ element: meta.data[best], datasetIndex: di, index: best });
+      });
+      return items;
+    };
+  }
+
+  function initFilters() {
+    const divs = [...new Set(MATCHES.map((m) => m.div))].sort((a, b) => Object.keys(LEAGUES).indexOf(a) - Object.keys(LEAGUES).indexOf(b));
+    const box = $('leagues');
+    box.innerHTML = `<span class="chip all on" data-v="*">Tümü</span>` +
+      divs.map((d) => `<span class="chip" data-v="${d}" title="${LEAGUES[d] || d}">${d} · ${LEAGUES[d] || d}</span>`).join('');
+    box.addEventListener('click', (e) => {
+      const c = e.target.closest('.chip'); if (!c) return;
+      const v = c.dataset.v;
+      if (v === '*') state.leagues.clear();
+      else state.leagues.has(v) ? state.leagues.delete(v) : state.leagues.add(v);
+      box.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x.dataset.v === '*' ? state.leagues.size === 0 : state.leagues.has(x.dataset.v)));
+    });
+    const seasons = [...new Set(MATCHES.map((m) => m.season))].sort((a, b) => a - b);
+    const opts = seasons.map((s) => `<option value="${s}">${B.seasonLabel(s)}</option>`).join('');
+    $('sFrom').innerHTML = opts; $('sTo').innerHTML = opts;
+    $('sFrom').value = Math.max(seasons[0], seasons[seasons.length - 1] - 10); $('sTo').value = seasons[seasons.length - 1];
+  }
+
+  // ---------- run ----------
+  const money = (x) => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const pct = (x) => (x < 0 ? '−' : '') + Math.abs(x * 100).toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) + '%';
+  const sign = (x) => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
+
+  $('run').addEventListener('click', () => {
+    let sFrom = +$('sFrom').value, sTo = +$('sTo').value; if (sFrom > sTo) [sFrom, sTo] = [sTo, sFrom];
+    const bank = +$('bank').value, stake = +$('stake').value;
+    if (!(bank > 0) || !(stake > 0)) { $('status').textContent = 'Kasa ve bahis büyüklüğü pozitif olmalı.'; return; }
+    if (state.stakeMode === 'percent' && stake > 100) { $('status').textContent = 'Yüzde 100\'den büyük olamaz.'; return; }
+    const common = { source: state.source, divisions: [...state.leagues], seasonFrom: sFrom, seasonTo: sTo,
+      bankroll: bank, stakeMode: state.stakeMode, stakeValue: stake };
+    $('status').textContent = 'Hesaplanıyor…';
+    setTimeout(() => {
+      const t0 = performance.now();
+      const runs = [{ name: 'A', color: getComputedStyle(document.body).getPropertyValue('--a').trim(), ...cardA.get() }];
+      if (cardB.enabled()) runs.push({ name: 'B', color: getComputedStyle(document.body).getPropertyValue('--b').trim(), ...cardB.get() });
+      const res = runs.map((r) => ({ ...r, out: B.run(MATCHES, { ...common, strategy: r.strategy, params: r.params }) }));
+      render(res, common);
+      $('status').textContent = `Hesaplandı (${Math.round(performance.now() - t0)} ms) · ${B.seasonLabel(sFrom)} – ${B.seasonLabel(sTo)} · ` +
+        `${state.leagues.size ? [...state.leagues].join(', ') : 'tüm ligler'} · ${state.source === 'b365' ? 'Bet365' : 'maksimum'} oran`;
+    }, 20);
+  });
+
+  function render(res, common) {
+    $('results').classList.remove('hide');
+    const desc = (o) => o.label + (Object.keys(o._p).length ? ` · ${Object.entries(o._p).map(([k, v]) => k + '=' + v).join(', ')}` : '');
+    const rows = [
+      ['Bahis sayısı', (o) => o.bets.toLocaleString('tr-TR')],
+      ['Toplam kâr/zarar', (o) => `<span class="${sign(o.profit)}">${money(o.profit)}</span>`],
+      ['ROI', (o) => `<span class="${sign(o.roi)}">${pct(o.roi)}</span>`],
+      ['İsabet oranı', (o) => pct(o.hitRate)],
+      ['Ortalama oran', (o) => o.avgOdds.toFixed(2)],
+      ['Son kasa', (o) => money(o.bank)],
+      ['En büyük düşüş', (o) => `${money(o.maxDD)} (${pct(o.maxDDPct)})`],
+      ['Toplam yatırılan', (o) => money(o.staked)],
+      ['Değerlendirilen maç', (o) => o.considered.toLocaleString('tr-TR')],
+      ['Kurala uymayan (bahis yok)', (o) => o.noBet.toLocaleString('tr-TR')],
+      ['Atlanan: oran yok', (o) => o.skipped.odds.toLocaleString('tr-TR')],
+      ['Atlanan: Elo yok', (o) => o.skipped.elo.toLocaleString('tr-TR')],
+      ['Atlanan: form yok', (o) => o.skipped.form.toLocaleString('tr-TR')],
+      ['Oynanmamış (dışarıda)', (o) => o.unplayed.toLocaleString('tr-TR')],
+      ['Kasa sıfırlandı', (o) => (o.busted ? `<span class="neg">${o.busted}</span>` : '—')],
+    ];
+    res.forEach((r) => { r.out._p = r.params; });
+    $('tbl').innerHTML = `<thead><tr><th></th>${res.map((r) => `<th style="color:${r.color}">${r.name}<small>${desc(r.out)}</small></th>`).join('')}</tr></thead><tbody>` +
+      rows.map(([lbl, f]) => `<tr><td>${lbl}</td>${res.map((r) => `<td>${f(r.out)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+
+    const firstDate = res.map((r) => r.out.curve[1] && r.out.curve[1].date).filter(Boolean).sort()[0];
+    const t = (d) => new Date((d || firstDate || '2000-01-01') + 'T00:00:00Z').getTime();
+    const datasets = res.map((r) => ({
+      label: `${r.name}: ${r.out.label}`, borderColor: r.color, backgroundColor: r.color + '22', borderWidth: 1.6, pointRadius: 0, tension: 0, fill: false,
+      data: B.downsample(r.out.curve, 700).map((p) => ({ x: t(p.date), y: Math.round(p.bank * 100) / 100 })),
+    }));
+    datasets.push({ label: 'Başlangıç kasası', isBaseline: true, borderColor: '#6b6259', borderDash: [4, 4], borderWidth: 1, pointRadius: 0,
+      data: datasets.length && datasets[0].data.length ? [{ x: Math.min(...datasets.map((d) => d.data[0].x)), y: common.bankroll },
+        { x: Math.max(...datasets.map((d) => d.data[d.data.length - 1].x)), y: common.bankroll }] : [] });
+    const xs = datasets.flatMap((d) => d.data.map((p) => p.x));
+    const xMin = xs.length ? Math.min(...xs) : undefined, xMax = xs.length ? Math.max(...xs) : undefined;
+    if (chart) chart.destroy();
+    if (!window.Chart) { $('status').textContent += ' · grafik kütüphanesi yüklenemedi'; return; }
+    registerNearestPerSeries();
+    chart = new Chart($('chart'), {
+      type: 'line', data: { datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
+        interaction: { mode: 'nearestPerSeries', intersect: false },
+        scales: {
+          x: { type: 'linear', min: xMin, max: xMax, ticks: { color: '#a39a90', maxTicksLimit: 6, callback: (v) => new Date(v).toISOString().slice(0, 7) }, grid: { color: '#2e273155' } },
+          y: { ticks: { color: '#a39a90' }, grid: { color: '#2e273155' } },
+        },
+        plugins: {
+          legend: { labels: { color: '#f1ece4', boxWidth: 12, font: { size: 11 } } },
+          tooltip: { callbacks: { title: () => '', label: (it) => `${it.dataset.label}: ${money(it.parsed.y)} (${new Date(it.parsed.x).toISOString().slice(0, 10)})` } },
+        },
+      },
+    });
+  }
+
+  window.APP = { ready: load() };
+  window.APP.ready.catch(() => {});
+  if (location.hash === '#tabWeek') document.querySelector('#tabs [data-t="tabWeek"]').click();
+})();
+</script>
+<script src="week.js"></script>
+<script>if (location.hash === '#tabWeek' && window.Week) window.Week.start();</script>
+</body>
+</html>
