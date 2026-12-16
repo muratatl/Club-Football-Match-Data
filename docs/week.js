@@ -135,7 +135,6 @@
       ht.classList.toggle('hide', hs.value !== E.OTHER);
       at.classList.toggle('hide', as.value !== E.OTHER);
     };
-    sel.onchange = fillTeams; hs.onchange = syncTeams; as.onchange = syncTeams;
     fillTeams();
 
     // threshold chips
@@ -171,6 +170,18 @@
       const v = e.target.value.trim();
       e.target.classList.toggle('bad', !!v && E.parseOdd(v) === null);
     });
+
+    // a new team (or league) means a new match: clear every odds field and line below the teams
+    const clearOdds = () => {
+      $('manual').querySelectorAll('input.odd').forEach((i) => { i.value = ''; i.classList.remove('bad'); });
+      $('mAh').value = ''; $('mCl').value = '';
+      $('mMsg').textContent = '';
+      gSel = 2.5; drawGoalBtns();
+    };
+    sel.onchange = () => { fillTeams(); clearOdds(); };
+    hs.onchange = () => { syncTeams(); clearOdds(); };
+    as.onchange = () => { syncTeams(); clearOdds(); };
+    ht.onchange = clearOdds; at.onchange = clearOdds;
 
     if (!STORE.available()) $('mStoreNote').textContent = 'Tarayıcı kayıt izni vermiyor; girilen maçlar sayfa yenilenince kaybolur.';
 
@@ -337,7 +348,9 @@
   // ---- "similar home odd" block + half-time/full-time distribution ----
   const simSelect = (cur) => `<label class="simlab">Benzer oran: <select class="simSel">${Object.entries(A.SIM_METHODS)
     .map(([k, m]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>`;
-  const range = (a, b) => (Math.abs(a - b) < 1e-9 ? `tam ${O(a)}` : `${O(a)} ile ${O(b)} arasında`);
+  const rng = (r) => (Math.abs(r[0] - r[1]) < 1e-9 ? O(r[0]) : `${O(r[0])}–${O(r[1])}`);
+  const ranges = (g) => `1: ${rng(g.H)}, X: ${rng(g.D)}, 2: ${rng(g.A)}`;
+  const triple = (x) => `${O(x.H)} - ${O(x.D)} - ${O(x.A)}`;
   function simRows(sim, L) {
     return [
       [`Bu sezon ${esc(loc(L))}`, sim.season],
@@ -345,22 +358,49 @@
       [`Tüm liglerde (${esc(L)} dahil, 2000'den bu yana)`, sim.all],
     ];
   }
+  // heading for the chosen method; all three odds (1, X, 2) are compared
+  function simHead(sim, end) {
+    if (sim.target) return `Üç oranı da (1, X, 2) bu maçtakilere (${triple(sim.x)}) en yakın ${N(sim.target)} geçmiş maçta ne oldu?`;
+    if (sim.method === 'exact') return `Oranları bu maçla birebir aynı (${triple(sim.x)}) olan geçmiş ${end}`;
+    return `Üç oranı da bu maçtakine yakın olan (${ranges(sim.band)}) geçmiş ${end}`;
+  }
+  // per-row note for "nearest N": the odds ranges actually covered and the count
+  function nearNote(sim, x) {
+    if (!sim.target || !x.n) return '';
+    const r = `oranlar ${ranges(x.range)}`;
+    return x.n < sim.target ? ` <span class="tiny">(${r}; ${N(sim.target)} maç istendi, bu grupta yalnızca ${N(x.n)} maç var)</span>`
+      : ` <span class="tiny">(${r}; ${N(x.n)} maç)</span>`;
+  }
+  function renderExact(sim, L) {
+    const e = sim.exact, x = triple(sim.x);
+    if (!e.all.n) return `<p class="exact">Birebir aynı oranlarla (${x}) oynanmış geçmiş maç yok.</p>`;
+    return `<p class="exact">Birebir aynı oranlarla (${x}) oynanmış geçmiş maç: tüm liglerde <b>${N(e.all.n)}</b>, ${esc(loc(L))} <b>${N(e.league.n)}</b>.
+      Tüm liglerde: ${outcomeSentence(e.all)}${weak(e.all)}</p>`;
+  }
   function renderSimilar(sim, L) {
-    const near = !!sim.target;
-    const head = near
-      ? `Ev sahibi oranı bu maçtakine (${O(sim.x)}) en yakın ${N(sim.target)} geçmiş maçta ne oldu?`
-      : `Ev sahibi oranı ${range(sim.lo, sim.hi)} olan geçmiş maçlarda ne oldu?`;
-    const sub = (x) => {
-      if (!near || !x.n) return '';
-      const r = `oranı ${range(x.min, x.max)} olan`;
-      return x.n < sim.target ? ` <span class="tiny">(${r} ${N(x.n)} maç; ${N(sim.target)} maç istendi, bu grupta yalnızca ${N(x.n)} maç var)</span>`
-        : ` <span class="tiny">(${r} ${N(x.n)} maç)</span>`;
-    };
-    const line = ([label, x]) => { const sb = sub(x); return `<li><b>${label}${sb ? '' : ':'}</b>${sb}${sb ? ':' : ''} ${x.n ? outcomeSentence(x) : 'Bu oran aralığında maç yok.'}${x.n ? weak(x) : ''}</li>`; };
+    const line = ([label, x]) => { const sb = nearNote(sim, x); return `<li><b>${label}${sb ? '' : ':'}</b>${sb}${sb ? ':' : ''} ${x.n ? outcomeSentence(x) : 'Bu oran aralığında maç yok.'}${x.n ? weak(x) : ''}</li>`; };
     return `${simSelect(sim.method)}
-      <p>${head}</p>
+      ${sim.method === 'exact' ? '' : renderExact(sim, L)}
+      <p>${simHead(sim, 'maçlarda ne oldu?')}</p>
       <ul class="sum">${simRows(sim, L).map(line).join('')}</ul>
       ${renderHtft(sim, L)}`;
+  }
+  // odds and Elo together, one result
+  function renderCombined(s) {
+    const c = s.combined;
+    if (!c) return '';
+    if (c.reason) return `<p class="muted">${esc(c.reason)}</p>`;
+    const lo = Math.round(c.eloLo), hi = Math.round(c.eloHi);
+    const elo = lo >= 0 ? `ev sahibi lehine ${N(lo)} ile ${N(hi)} puan arasında`
+      : hi <= 0 ? `deplasman takımı lehine ${N(-hi)} ile ${N(-lo)} puan arasında`
+        : `ev sahibi lehine en fazla ${N(hi)}, deplasman takımı lehine en fazla ${N(-lo)} puan`;
+    const head = c.target ? `Güç farkı ${elo} olan maçlar içinde üç oranı bu maçtakilere en yakın ${N(c.target)} maç (tüm ligler${c.n ? `; oranlar ${ranges(c.range)}` : ''})`
+      : c.method === 'exact' ? `Güç farkı ${elo} olan ve oranları birebir aynı (${triple(s.odds)}) olan maçlar (tüm ligler)`
+        : `Güç farkı ${elo} olan ve üç oranı da yakın olan maçlar (tüm ligler; ${ranges(c.band)})`;
+    const res = c.n ? `${outcomeSentence(c)} Yani ev sahibi bu maçların yaklaşık %${possAcc(Math.round(c.H / c.n * 100))} kazandı.${c.target && c.n < c.target ? ` <span class="tiny">(${N(c.target)} maç istendi, yalnızca ${N(c.n)} maç var.)</span>` : ''}${weak(c)}`
+      : 'Bu koşullara uyan geçmiş maç yok.';
+    return `<div class="combo"><div class="fhead">Oranlar ve güç puanı birlikte</div>
+      <p>${head}: ${res}</p></div>`;
   }
   function htftSentence(n, r) {
     const what = `İY ${r.ht} / MS ${r.ft}`;
@@ -405,6 +445,7 @@
         Geçmişte güç farkı ${range} olan maçlarda (tüm ligler): ${e.n ? outcomeSentence(e) + ` Yani ev sahibi bu maçların yaklaşık %${possAcc(Math.round(e.H / e.n * 100))} kazandı.` : 'bu aralıkta maç yok.'}${e.n ? weak(e) : ''}</p>
         ${c.eloComputed ? `<div class="tiny">Güç puanı (Elo) ${esc(trDate(e.snapshot))} tarihli değerdir. 1 Eylül 2026 sonrası güç puanları maç sonuçlarından bu projede hesaplanmıştır, ClubElo'dan alınmamıştır.</div>` : ''}`);
     } else if (s.elo) lines.push(`<p class="muted">${esc(s.elo.reason)}</p>`);
+    if (s.odds) lines.push(renderCombined(s));
     if (s.profit) {
       const pr = s.profit, who = pr.outcome === 'H' ? 'ev sahibi' : pr.outcome === 'A' ? 'deplasman takımı' : 'beraberlik';
       const amt = Math.round(Math.abs(pr.per100));
@@ -542,9 +583,9 @@
   }
 
   function sStrat(c) {
-    return `<ul class="strat">${c.strategies.map((s) => `<li><b>${esc(s.label)}</b>: ${s.bet ? `bahis yapardı → ${esc(window.Strategies.PICK[s.pick])}` : 'bahis yapmazdı'}<div class="tiny">${esc(s.reason)}</div></li>`).join('')}</ul>
+    return `<ul class="strat">${c.strategies.filter((s) => !(window.Strategies.STRATEGIES[s.key] || {}).hidden).map((s) => `<li><b>${esc(s.label)}</b>: ${s.bet ? `bahis yapardı → ${esc(window.Strategies.PICK[s.pick])}` : 'bahis yapmazdı'}<div class="tiny">${esc(s.reason)}</div></li>`).join('')}</ul>
       <div class="tiny">Varsayılan parametreler ve Bet365 oranlarıyla. Bu yalnızca kuralın mekanik çıktısıdır; kuralların geçmiş sonuçları Backtest sekmesinde görülebilir.</div>`;
   }
 
-  window.Week = { start, _text: { renderSimilar, renderHtft, htftSentence, poss, possAcc, possLoc, gen, loc, trDate, outcomeSentence, renderSummary } };
+  window.Week = { start, _text: { renderSimilar, renderCombined, renderExact, renderHtft, htftSentence, poss, possAcc, possLoc, gen, loc, trDate, outcomeSentence, renderSummary } };
 })();

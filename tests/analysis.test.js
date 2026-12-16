@@ -175,13 +175,13 @@ test('HT/FT: nine combinations in the fixed order, skipped matches counted, top 
 test('similar odds: fixed bands and exact', () => {
   const ex = simOf('exact');
   assert.equal(ex.all.n, 2); assert.equal(ex.season.n, 1); assert.equal(ex.last3.n, 2);   // 1.50 twice, fixture day excluded
-  assert.equal(ex.lo, 1.5); assert.equal(ex.hi, 1.5);
+  assert.deepEqual(ex.band.H, [1.5, 1.5]); assert.deepEqual(ex.band.D, [4, 4]);
   const a2 = simOf('abs02');
   assert.equal(a2.all.n, 5);                       // 1.48..1.52 (float-safe)
-  close(a2.lo, 1.48); close(a2.hi, 1.52);
+  close(a2.band.H[0], 1.48); close(a2.band.H[1], 1.52); close(a2.band.A[1], 6.02);
   assert.equal(simOf('abs05').all.n, 6);           // + 1.55
   const p = simOf('pct10');
-  assert.equal(p.all.n, 6); close(p.lo, 1.35); close(p.hi, 1.65);
+  assert.equal(p.all.n, 6); close(p.band.H[0], 1.35); close(p.band.H[1], 1.65); close(p.band.D[1], 4.4);
   assert.equal(simOf('pct10').season.htft.skipped, 1);
 });
 
@@ -189,7 +189,7 @@ test('similar odds: nearest N, ties -> newer date, fewer than N', () => {
   const near = simOf('near100');
   assert.equal(near.method, 'near100'); assert.equal(near.target, 100);
   assert.equal(near.all.n, 7);                    // fewer than 100 available: all 7 earlier matches
-  assert.equal(near.all.min, 1.48); assert.equal(near.all.max, 1.7);
+  assert.deepEqual(near.all.range.H, [1.48, 1.7]); assert.deepEqual(near.all.range.D, [4, 4]);
   // shrink N to test the cut-off and tie rule without 100 rows
   const save = A.SIM_METHODS.near100.nearest;
   A.SIM_METHODS.near100.nearest = 3;
@@ -199,7 +199,7 @@ test('similar odds: nearest N, ties -> newer date, fewer than N', () => {
     assert.deepEqual(s3.all.n, 3);
     assert.equal(A.htft([]).n, 0);
     const picked = s3.all;
-    assert.equal(picked.min, 1.5); assert.equal(picked.max, 1.52);
+    assert.deepEqual(picked.range.H, [1.5, 1.52]);
     assert.equal(picked.H, 2); assert.equal(picked.D, 1);
     // the tie went to the 0-0 of 2025-10-11 (HT 0 / FT 0), not the older 1-1 of 2024-09-10 (HT 1 / FT 0)
     const k = Object.fromEntries(picked.htft.rows.map((x) => [x.label, x.k]));
@@ -215,4 +215,26 @@ test('summary default method is nearest 100 and never reads the fixture-day matc
   const c = A.card(six, SFX, { simMethod: 'exact' });
   assert.equal(c.historyN, 7);
   assert.equal(c.summary.similar.all.n, 2);
+});
+
+test('similar odds compare all three odds (1, X, 2), exact line always present, odds + Elo together', () => {
+  // Div,Date,Home,Away,FTH,FTA,HElo,AElo,F3H,F5H,F3A,F5A,B365H,B365D,B365A, ... ,HTR
+  const rows = [
+    'T1,2025-08-01,A,B,1,0,1700,1600,,,,,1.5,4,6,,,,,,,,,,,H',      // same 1.50 - 4.00 - 6.00, Elo +100
+    'T1,2025-08-02,C,D,0,0,1700,1650,,,,,1.5,3.6,7,,,,,,,,,,,D',    // same home odd, other X / 2, Elo +50
+    'E0,2025-08-03,X,Y,0,2,1500,1600,,,,,1.52,4.05,5.9,,,,,,,,,,,A', // close, Elo −100
+  ];
+  const ix3 = A.createIndex(B.parseCSV([HEAD2, ...rows].join('\n')));
+  assert.deepEqual(ix3.ms.map((m) => [m.b365.D, m.b365.A, m.hElo, m.aElo]), [[4, 6, 1700, 1600], [3.6, 7, 1700, 1650], [4.05, 5.9, 1500, 1600]]);
+  const fx = { div: 'T1', date: '2025-09-01', home: 'A', away: 'D', odds: { b365: { H: 1.5, D: 4, A: 6 } }, elo: { home: 1800, away: 1700 } };
+  const s = A.summary(ix3, fx, 3, 'exact');
+  assert.equal(s.similar.all.n, 1);                // the 1.50 - 3.60 - 7.00 match is not "exact"
+  assert.equal(A.summary(ix3, fx, 3, 'pct10').similar.all.n, 2);   // 1.52 - 4.05 - 5.90 is within ±10 %, 3.60 / 7.00 are not
+  const near = A.summary(ix3, fx, 3, 'near100');
+  assert.equal(near.similar.exact.all.n, 1); assert.equal(near.similar.exact.league.n, 1);
+  // odds + Elo: Elo diff +100 ± 50 keeps the first two (100 and 50), drops the third (−100)
+  assert.equal(near.combined.n, 2); assert.equal(near.combined.eloLo, 50); assert.equal(near.combined.eloHi, 150);
+  assert.equal(A.summary(ix3, fx, 3, 'exact').combined.n, 1);
+  const noElo = A.summary(ix3, Object.assign({}, fx, { elo: {} }), 3, 'near100');
+  assert.match(noElo.combined.reason, /güç puanı/);
 });
