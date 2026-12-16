@@ -45,7 +45,8 @@ test('summary: plain language, no jargon, warnings', { skip: !fs.existsSync(path
   const html = T.renderSummary(c), txt = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   assert.match(txt, /Galatasaray - Alanyaspor \| Oranlar: 1\.17 - 6\.50 - 10\.00/);
   assert.match(txt, /Galatasaray'ın kazanma şansı yaklaşık %77/);
-  assert.match(txt, /Bu sezon Süper Lig'de: 14 maçın 12'sini ev sahibi kazandı/);
+  assert.match(txt, /Üç oranı da bu maçtakine yakın olan \(1: 1\.05–1\.29, X: 5\.85–7\.15, 2: 9\.00–11\.00\)/);
+  assert.match(txt, /Bu sezon Süper Lig'de: 2 maçın 2'sini ev sahibi kazandı/);
   assert.match(txt, /\(az maç var, güvenilir sayılmaz\)/);
   assert.match(txt, /2026\/27 sezonunda bu maça kadar toplam 135 maç oynandı \(son maç: 14 Aralık 2026\)/);
   assert.match(txt, /güç puanı 1699, Alanyaspor'unki 1346/);
@@ -73,24 +74,29 @@ test('summary: similar-odds method in the heading, counts per row, HT/FT block',
   const c = A.card(ix, fx, {});                       // default: nearest 100
   assert.equal(c.summary.similar.method, 'near100');
   let txt = plain(T.renderSummary(c));
-  assert.match(txt, /en yakın 100 geçmiş maçta ne oldu/);
-  assert.match(txt, /Bu sezon Süper Lig'de \(oranı 1\.12 ile 2\.75 arasında olan 100 maç\): 100 maçın/);
-  assert.match(txt, /Tüm liglerde .*\(oranı tam 1\.17 olan 100 maç\)/);
+  assert.match(txt, /Üç oranı da \(1, X, 2\) bu maçtakilere \(1\.17 - 6\.50 - 10\.00\) en yakın 100 geçmiş maçta ne oldu\?/);
+  assert.match(txt, /Bu sezon Süper Lig'de \(oranlar 1: 1\.12–2\.75, X: 3\.00–7\.50, 2: 2\.15–15\.00; 100 maç\): 100 maçın/);
+  assert.match(txt, /Birebir aynı oranlarla \(1\.17 - 6\.50 - 10\.00\) oynanmış geçmiş maç: tüm liglerde 1, Süper Lig'de 0\./);
   assert.match(txt, /100 maçtan 41'i İY 1 \/ MS 1 bitti\./);
   assert.match(txt, /İY\/MS oranı verisi yok/);
   assert.match(txt, /Benzer oran:/);
   assert.equal((txt.match(/İY \d \/ MS \d (bitti|bitmedi)/g) || []).length, 27);   // 9 per group, 3 groups
+  // odds and Elo together, one result
+  assert.match(txt, /Oranlar ve güç puanı birlikte Güç farkı ev sahibi lehine 303 ile 403 puan arasında olan maçlar içinde üç oranı bu maçtakilere en yakın 100 maç \(tüm ligler; oranlar 1: 1\.15–1\.28, X: 5\.86–7\.03, 2: 9\.00–11\.00\): 100 maçın 79'unu ev sahibi kazandı/);
   assert.doesNotMatch(txt, /oyna(?!n)|değerli bahis/i);
 
-  c.summary = A.summary(ix, fx, c.historyN, 'abs02');
+  c.summary = A.summary(ix, fx, c.historyN, 'abs05');
   txt = plain(T.renderSummary(c));
-  assert.match(txt, /Ev sahibi oranı 1\.15 ile 1\.19 arasında olan geçmiş maçlarda ne oldu\?/);
-  assert.match(txt, /Bu sezon Süper Lig'de: 4 maçın/);
+  assert.match(txt, /Üç oranı da bu maçtakine yakın olan \(1: 1\.12–1\.22, X: 6\.45–6\.55, 2: 9\.95–10\.05\) geçmiş maçlarda ne oldu\?/);
+  assert.match(txt, /Tüm liglerde \(Süper Lig dahil, 2000'den bu yana\): 9 maçın/);
   assert.match(txt, /\(az maç var, güvenilir sayılmaz\)/);
-  assert.match(txt, /ilk yarı sonucu olmayan 1 maç hesaba katılmadı/);   // all leagues, ±0.02
 
   c.summary = A.summary(ix, fx, c.historyN, 'exact');
   txt = plain(T.renderSummary(c));
-  assert.match(txt, /Ev sahibi oranı tam 1\.17 olan geçmiş maçlarda/);
+  assert.match(txt, /Oranları bu maçla birebir aynı \(1\.17 - 6\.50 - 10\.00\) olan geçmiş maçlarda/);
   assert.match(txt, /Bu sezon Süper Lig'de: Bu oran aralığında maç yok/);
+  assert.doesNotMatch(txt, /Birebir aynı oranlarla/);   // not repeated when the method itself is exact
+
+  const noElo = A.card(ix, Object.assign({}, fx, { elo: {} }), {});
+  assert.match(plain(T.renderSummary(noElo)), /oran ve güç puanı birlikte değerlendirilemedi/);
 });

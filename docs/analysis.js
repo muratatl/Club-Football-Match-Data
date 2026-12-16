@@ -316,9 +316,11 @@
     c.enough = enough(c.n);
     return c;
   }
-  /* How "similar home odd" is matched (summary only):
-     exact / abs02 / abs05: |odd − x| ≤ 0, 0.02, 0.05;  pct10: within ±10 % of x;
-     near100: the 100 matches with the smallest |odd − x| in that group, ties -> newer date first. */
+  /* How "similar odds" are matched (summary only). All three 1X2 odds (1, X, 2) must match:
+     exact / abs02 / abs05: every odd within 0, 0.02, 0.05 of this match's odd;
+     pct10: every odd within ±10 % of this match's odd;
+     near100: the 100 matches whose largest relative odd difference max(|o−x|/x) is smallest,
+     ties -> newer date first. */
   const SIM_METHODS = {
     exact: { label: 'Birebir (±0.00)', abs: 0 },
     abs02: { label: '±0.02', abs: 0.02 },
@@ -341,43 +343,68 @@
     return { n, skipped, rows, top, enough: enough(n) };
   }
 
-  function group(list, odd, extra) {
+  // counts + the odds range actually covered (per outcome) + HT/FT
+  function group(list, src, extra) {
     const g = Object.assign(counts(list), extra || {});
-    const xs = list.map(odd);
-    g.min = xs.length ? Math.min(...xs) : null; g.max = xs.length ? Math.max(...xs) : null;
+    g.range = {};
+    for (const o of OUT) {
+      const xs = list.map((m) => m[src][o]);
+      g.range[o] = xs.length ? [Math.min(...xs), Math.max(...xs)] : null;
+    }
     g.htft = htft(list);
     return g;
   }
-  function similarSets(ix, k, div, season, src, x, method) {
-    const key = SIM_METHODS[method] ? method : DEFAULT_SIM, M = SIM_METHODS[key];
-    const odd = (m) => m[src].H;
-    const inSeason = (m) => m.div === div && m.season === season;
-    const inLast3 = (m) => m.div === div && m.season >= season - 2 && m.season <= season;
-    const res = { method: key, label: M.label, x, lo: null, hi: null };
-    let pick;
+
+  // picker for one method: (test) -> matches before index k with all three odds similar to x
+  function simPicker(ix, k, src, x, key) {
+    const M = SIM_METHODS[key];
+    const has3 = (m) => OUT.every((o) => ok(m[src][o]));
     if (M.nearest) {
-      res.target = M.nearest;
-      pick = (test) => {
+      const rel = (m) => Math.round(Math.max(...OUT.map((o) => Math.abs(m[src][o] - x[o]) / x[o])) * 1e6) / 1e6;
+      return (test) => {
         const cand = [];
-        for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (ok(odd(m)) && test(m)) cand.push(i); }
+        for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (has3(m) && test(m)) cand.push(i); }
         if (cand.length <= M.nearest) return cand.map((i) => ix.ms[i]);
-        const ds = Float64Array.from(cand, (i) => oddDist(odd(ix.ms[i]), x)).sort();
+        const ds = Float64Array.from(cand, (i) => rel(ix.ms[i])).sort();
         const cut = ds[M.nearest - 1];
         const below = [], tie = [];
-        for (const i of cand) { const d = oddDist(odd(ix.ms[i]), x); if (d < cut) below.push(i); else if (d === cut) tie.push(i); }
-        // ties at the cut-off distance: newest first (ix.ms is sorted by date, so higher index = newer or same day)
-        tie.sort((a, b) => b - a);
+        for (const i of cand) { const d = rel(ix.ms[i]); if (d < cut) below.push(i); else if (d === cut) tie.push(i); }
+        tie.sort((a, b) => b - a);   // ix.ms is sorted by date: higher index = newer
         return below.concat(tie.slice(0, M.nearest - below.length)).map((i) => ix.ms[i]);
       };
-    } else {
-      if (M.pct) { res.lo = x * (1 - M.pct); res.hi = x * (1 + M.pct); } else { res.lo = Math.max(1, x - M.abs); res.hi = x + M.abs; }
-      const inBand = M.pct ? (m) => odd(m) >= res.lo - 1e-9 && odd(m) <= res.hi + 1e-9 : (m) => oddDist(odd(m), x) <= M.abs;
-      pick = (test) => { const out = []; for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (ok(odd(m)) && inBand(m) && test(m)) out.push(m); } return out; };
     }
-    res.season = group(pick(inSeason), odd);
-    res.last3 = group(pick(inLast3), odd, { from: B.seasonLabel(season - 2), to: B.seasonLabel(season) });
-    res.all = group(pick(() => true), odd);
+    const inBand = M.pct
+      ? (m) => OUT.every((o) => m[src][o] >= x[o] * (1 - M.pct) - 1e-9 && m[src][o] <= x[o] * (1 + M.pct) + 1e-9)
+      : (m) => OUT.every((o) => oddDist(m[src][o], x[o]) <= M.abs);
+    return (test) => { const out = []; for (let i = 0; i < k; i++) { const m = ix.ms[i]; if (has3(m) && inBand(m) && test(m)) out.push(m); } return out; };
+  }
+  function bandOf(x, key) {
+    const M = SIM_METHODS[key];
+    if (M.nearest) return null;
+    return Object.fromEntries(OUT.map((o) => [o, M.pct ? [x[o] * (1 - M.pct), x[o] * (1 + M.pct)] : [Math.max(1, x[o] - M.abs), x[o] + M.abs]]));
+  }
+  function similarSets(ix, k, div, season, src, x, method) {
+    const key = SIM_METHODS[method] ? method : DEFAULT_SIM, M = SIM_METHODS[key];
+    const pick = simPicker(ix, k, src, x, key);
+    const inSeason = (m) => m.div === div && m.season === season;
+    const inLast3 = (m) => m.div === div && m.season >= season - 2 && m.season <= season;
+    const res = { method: key, label: M.label, x: { H: x.H, D: x.D, A: x.A }, band: bandOf(x, key), target: M.nearest || null };
+    res.season = group(pick(inSeason), src);
+    res.last3 = group(pick(inLast3), src, { from: B.seasonLabel(season - 2), to: B.seasonLabel(season) });
+    res.all = group(pick(() => true), src);
+    // always: are there past matches with exactly these three odds?
+    const ex = key === 'exact' ? null : simPicker(ix, k, src, x, 'exact');
+    res.exact = ex ? { all: counts(ex(() => true)), league: counts(ex((m) => m.div === div)) } : { all: res.all, league: counts(pick((m) => m.div === div)) };
     return res;
+  }
+
+  // odds AND Elo together: matches (all leagues) whose Elo difference is within ±SUMMARY_ELO_HALF of this one,
+  // and whose three odds are similar by the chosen method
+  function combinedSet(ix, k, src, x, method, eloD) {
+    const key = SIM_METHODS[method] ? method : DEFAULT_SIM;
+    const lo = eloD - SUMMARY_ELO_HALF, hi = eloD + SUMMARY_ELO_HALF;
+    const list = simPicker(ix, k, src, x, key)((m) => { const d = eloDiff(m); return d !== null && d >= lo && d <= hi; });
+    return Object.assign(group(list, src), { method: key, target: SIM_METHODS[key].nearest || null, band: bandOf(x, key), eloLo: lo, eloHi: hi, eloDiff: eloD });
   }
 
   function summary(ix, fx, k, method) {
@@ -394,8 +421,11 @@
       out.odds = { H: o.H, D: o.D, A: o.A, source: src === 'b365' ? 'Bet365' : 'en yüksek oran' };
       out.chance = nm.p;
       out.fav = OUT.reduce((a, b) => (nm.p[b] > nm.p[a] ? b : a), 'H');
-      // past matches with a similar HOME odd, chosen by `method`, using the same odds source
-      out.similar = similarSets(ix, k, fx.div, out.season, src, o.H, method);
+      // past matches whose three odds (1, X, 2) are similar, chosen by `method`, using the same odds source
+      out.similar = similarSets(ix, k, fx.div, out.season, src, o, method);
+      const eh = fx.elo && fx.elo.home, ea = fx.elo && fx.elo.away;
+      out.combined = isNum(eh) && isNum(ea) ? combinedSet(ix, k, src, o, method, eh - ea)
+        : { reason: 'Takımlardan en az birinin güç puanı (Elo) olmadığı için oran ve güç puanı birlikte değerlendirilemedi.' };
       // flat 1-unit stake on the bookmaker's most likely outcome, in past matches whose odd for that outcome was within ±10 %
       const f = out.fav, flo = o[f] * (1 - ODDS_BAND), fhi = o[f] * (1 + ODDS_BAND);
       let n = 0, profit = 0;

@@ -33,11 +33,11 @@
 
   const STRATEGIES = {
     home: {
-      market: '1X2', label: 'Hep ev sahibi', params: [],
+      market: '1X2', label: 'Hep ev sahibi', params: [], hidden: true,   // not offered in the UI; kept for tests
       decide(m, p, o) { return validOdd(o.H) ? { bet: true, pick: 'H' } : { bet: false, skip: 'odds' }; },
     },
     favorite: {
-      market: '1X2', label: 'Hep favori (en düşük oran)', params: [],
+      market: '1X2', label: 'Hep favori (en düşük oran)', params: [], hidden: true,   // not offered in the UI; kept for tests
       decide(m, p, o) {
         if (!validOdd(o.H) || !validOdd(o.D) || !validOdd(o.A)) return { bet: false, skip: 'odds' };
         let pick = 'H';
@@ -47,7 +47,7 @@
       },
     },
     draw: {
-      market: '1X2', label: 'Hep beraberlik', params: [],
+      market: '1X2', label: 'Hep beraberlik', params: [], hidden: true,   // not offered in the UI; kept for tests
       decide(m, p, o) { return validOdd(o.D) ? { bet: true, pick: 'D' } : { bet: false, skip: 'odds' }; },
     },
     elo: {
@@ -87,11 +87,11 @@
       },
     },
     over25: {
-      market: 'OU', label: 'Hep Üst 2.5', params: [],
+      market: 'OU', label: 'Hep Üst 2.5', params: [], hidden: true,   // not offered in the UI; kept for tests
       decide(m, p, o) { return validOdd(o.O) ? { bet: true, pick: 'O' } : { bet: false, skip: 'odds' }; },
     },
     under25: {
-      market: 'OU', label: 'Hep Alt 2.5', params: [],
+      market: 'OU', label: 'Hep Alt 2.5', params: [], hidden: true,   // not offered in the UI; kept for tests
       decide(m, p, o) { return validOdd(o.U) ? { bet: true, pick: 'U' } : { bet: false, skip: 'odds' }; },
     },
     ouFavorite: {

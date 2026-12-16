@@ -119,6 +119,9 @@
   .chip.has::after { content: " •"; color: var(--gold); }
   .simlab { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; color: var(--muted); font-size: .85rem; }
   .simlab select { width: auto; flex: 1; padding: 6px 8px; font-size: 16px; }
+  .combo { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--gold-d); border-radius: 8px; }
+  .combo p { margin: 4px 0; }
+  p.exact { padding: 6px 10px; border-left: 3px solid var(--gold); background: var(--card2); border-radius: 6px; }
   .htft { margin: 6px 0 10px; } ol.htop { margin: 4px 0; padding-left: 22px; } ol.htop li { margin-bottom: 2px; }
   .hrest { color: var(--muted); font-size: .8rem; line-height: 1.45; }
   ul.mv { margin: 4px 0; padding-left: 18px; } ul.mv li { margin-bottom: 3px; }
@@ -299,7 +302,7 @@
       <div class="grid row params"></div>`;
     const mkt = el.querySelector('.mkt'), str = el.querySelector('.str'), par = el.querySelector('.params');
     const fillStr = (sel) => {
-      str.innerHTML = Object.entries(S.STRATEGIES).filter(([, s]) => s.market === mkt.value)
+      str.innerHTML = Object.entries(S.STRATEGIES).filter(([, s]) => s.market === mkt.value && !s.hidden)
         .map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
       if (sel) str.value = sel; fillPar();
     };
@@ -318,8 +321,8 @@
       },
     };
   }
-  const cardA = buildCard($('cardA'), 'A', 'var(--a)', '1X2', 'favorite', false);
-  const cardB = buildCard($('cardB'), 'B', 'var(--b)', '1X2', 'elo', true);
+  const cardA = buildCard($('cardA'), 'A', 'var(--a)', '1X2', 'elo', false);
+  const cardB = buildCard($('cardB'), 'B', 'var(--b)', '1X2', 'form', true);
 
   // ---------- data loading ----------
   async function load() {
