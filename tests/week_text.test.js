@@ -39,7 +39,7 @@ test('outcome sentence uses whole numbers and handles zeros', () => {
 
 test('summary: plain language, no jargon, warnings', { skip: !fs.existsSync(path.join(__dirname, '../docs/data/matches.csv')) }, () => {
   const ix = A.createIndex(B.parseCSV(fs.readFileSync(path.join(__dirname, '../docs/data/matches.csv'), 'utf8')));
-  const fx = { div: 'T1', date: '2026-12-19', home: 'Galatasaray', away: 'Alanyaspor',
+  const fx = { div: 'T1', date: '2026-12-15', home: 'Galatasaray', away: 'Alanyaspor',
     odds: { b365: { H: 1.17, D: 6.5, A: 10, O: 1.55, U: 2.4 } }, elo: { home: 1699, away: 1346, date: '2026-12-15' } };
   const c = A.card(ix, fx, { simMethod: 'pct10' });
   const html = T.renderSummary(c), txt = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -69,7 +69,7 @@ test('HT/FT sentences: whole numbers, zero case', () => {
 
 test('summary: similar-odds method in the heading, counts per row, HT/FT block', { skip: !fs.existsSync(path.join(__dirname, '../docs/data/matches.csv')) }, () => {
   const ix = A.createIndex(B.parseCSV(fs.readFileSync(path.join(__dirname, '../docs/data/matches.csv'), 'utf8')));
-  const fx = { div: 'T1', date: '2026-12-19', home: 'Galatasaray', away: 'Alanyaspor',
+  const fx = { div: 'T1', date: '2026-12-15', home: 'Galatasaray', away: 'Alanyaspor',
     odds: { b365: { H: 1.17, D: 6.5, A: 10 } }, elo: { home: 1699, away: 1346, date: '2026-12-15' } };
   const c = A.card(ix, fx, {});                       // default: nearest 100
   assert.equal(c.summary.similar.method, 'near100');
