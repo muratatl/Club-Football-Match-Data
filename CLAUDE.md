@@ -17,7 +17,7 @@ Araç bilgi verir, **bahis önerisi vermez**.
 | `scripts/build_upcoming.py` | `fixtures.csv` → `docs/data/upcoming.json`. Takım adı eşleştirme (difflib 0.85) ve Elo haritası. Eşleşmeyenler JSON'da `name_mapping.unmatched` altında. |
 | `docs/` | Statik site: `index.html`, `strategies.js`, `backtest.js`, `analysis.js` (kart motoru), `week.js` (kart arayüzü), `entry.js` (elle giriş). |
 | `tests/` | Node testleri (`*.test.js`). |
-| `.github/workflows/update-data.yml` | **Update data**. Her gün 05:47 UTC ve elle çalışır. Sırası: update_results → build_upcoming → testler → commit → Pages deploy. |
+| `.github/workflows/update-data.yml` | **Update data**. Her salı 04:17 UTC (TSİ 07:17) ve elle çalışır; GitHub zamanlanmış işleri birkaç saat geciktirebilir. Sırası: update_results → build_upcoming → testler → commit → Pages deploy. |
 | `.github/workflows/pages.yml` | **Deploy Pages**: `docs/` yayınlar. |
 
 ## Bilinen sorunlar
