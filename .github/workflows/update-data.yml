@@ -1,10 +1,11 @@
-# Daily data update: finished matches + computed Elo snapshots + upcoming fixtures,
+# Data update twice a week (Tuesday + Friday): finished matches + computed Elo snapshots + upcoming fixtures,
 # then redeploy GitHub Pages. Scheduled runs only happen on the default branch (main).
 name: Update data
 
 on:
   schedule:
-    - cron: '47 5 * * *'      # every day 05:47 UTC
+    - cron: '17 4 * * 2'      # Tuesday 04:17 UTC (07:17 Turkey): weekend results (posted Monday night) + midweek fixtures
+    - cron: '17 18 * * 5'     # Friday 18:17 UTC (21:17 Turkey): weekend fixtures (posted Friday afternoon) + midweek results
   workflow_dispatch: {}       # "Run workflow" button in the Actions tab
 
 concurrency:
@@ -53,7 +54,7 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git commit -m "Daily data update $(date -u +%F)"
+          git commit -m "Data update $(date -u +%F)"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
